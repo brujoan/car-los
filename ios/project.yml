@@ -1,0 +1,34 @@
+name: CarLosGPSBridge
+options:
+  bundleIdPrefix: com.brujoan
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Automatic
+    GENERATE_INFOPLIST_FILE: NO
+    SUPPORTS_MACCATALYST: NO
+targets:
+  CarLosGPSBridge:
+    type: application
+    platform: iOS
+    sources:
+      - path: CarLosGPSBridge/CarLosGPSBridge.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.brujoan.CarLosGPSBridge
+        INFOPLIST_KEY_CFBundleDisplayName: car-los GPS
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: car-los no necesita Bluetooth; utiliza Wi-Fi para enviar posición.
+    info:
+      path: CarLosGPSBridge/Info.plist
+      properties:
+        CFBundleDisplayName: car-los GPS
+        NSLocationWhenInUseUsageDescription: Envía la posición al ESP32 mientras una navegación está activa.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Mantiene la posición actualizada durante la navegación con el iPhone bloqueado.
+        NSLocalNetworkUsageDescription: Envía posición GPS a tu ESP32 a través de la red Wi-Fi local.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UIBackgroundModes:
+          - location
+        UILaunchScreen: {}
