@@ -2,8 +2,23 @@ name: Validate car-los web + firmware
 on:
   push:
     branches: [main]
+    paths:
+      - "web/**"
+      - "tests/**"
+      - "firmware/**"
+      - "ios/**"
+      - ".github/workflows/validate.yml"
   pull_request:
+    paths:
+      - "web/**"
+      - "tests/**"
+      - "firmware/**"
+      - "ios/**"
+      - ".github/workflows/validate.yml"
   workflow_dispatch:
+concurrency:
+  group: car-los-validation-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -31,6 +46,9 @@ jobs:
       - name: Compile ESP32 firmware (no hardware upload)
         run: pio run -d firmware
   ios-bridge:
+    # The bridge is independent of the web and firmware.
+    # Compile it for PRs or explicit manual checks, not every push to main.
+    if: github.event_name != 'push'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
