@@ -1,0 +1,39 @@
+name: Build minimal iPhone GPS bridge (unsigned IPA)
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional label for artifact'
+        default: 'initial'
+        required: false
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd ios
+          xcodegen generate
+      - name: Build unsigned application
+        run: |
+          xcodebuild -project ios/CarLosGPSBridge.xcodeproj \
+            -scheme CarLosGPSBridge \
+            -sdk iphoneos -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO build
+      - name: Package unsigned IPA for SideStore signing
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/CarLosGPSBridge.app" \
+            "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa"
+          zip -qr "$GITHUB_WORKSPACE/CarLosGPSBridge-unsigned.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: car-los-gps-${{ inputs.version }}
+          path: CarLosGPSBridge-unsigned.ipa
+          retention-days: 7
