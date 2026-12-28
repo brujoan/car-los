@@ -1,0 +1,15 @@
+.DS_Store
+*.xcuserstate
+xcuserdata/
+DerivedData/
+.build/
+.pio/
+firmware/.pio/
+firmware/include/secrets.h
+node_modules/
+.env
+.env.*
+.vercel/
+*.ipa
+*.xcarchive
+*.xcworkspace/xcuserdata/
