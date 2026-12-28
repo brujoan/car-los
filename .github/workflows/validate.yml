@@ -1,20 +1,6 @@
 name: Validate car-los web + firmware
+# Stand-by requested: run only when manually started from GitHub Actions.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "web/**"
-      - "tests/**"
-      - "firmware/**"
-      - "ios/**"
-      - ".github/workflows/validate.yml"
-  pull_request:
-    paths:
-      - "web/**"
-      - "tests/**"
-      - "firmware/**"
-      - "ios/**"
-      - ".github/workflows/validate.yml"
   workflow_dispatch:
 concurrency:
   group: car-los-validation-${{ github.ref }}
