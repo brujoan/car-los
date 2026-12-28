@@ -12,7 +12,7 @@ Objetivo final: recuperar la estética tipo Google V9 (mapa 3D oscuro, ruta roja
 | `web/src/protocol.js` | PackBits 4bpp, CRC32, tramas, secuencias y ACK; compartido por los tests. |
 | `firmware/` | Receptor ESP32 Wi-Fi por WebSocket, frame buffer, control de paquetes, dibujo en TFT GC9A01 y flecha local. |
 | `ios/` | **Única** app iPhone: puente Core Location → ESP32 con HTTP local durante navegación activa. No contiene mapas, Google Maps ni BLE. |
-| `.github/workflows/` | Tests web/firmware, sitio estático y compilación puntual de IPA GPS. |
+| `.github/workflows/` | Tests web/firmware/iOS y compilación puntual de IPA GPS; Vercel publica la web directamente desde GitHub. |
 
 ## Primera prueba web — sin Xcode
 
@@ -29,7 +29,7 @@ Los mapas usan OpenFreeMap/OpenStreetMap. Necesitan internet; la API de OSRM par
 1. Instala PlatformIO en VS Code o deja que GitHub Actions compile `firmware/`.
 2. Copia `firmware/include/secrets.example.h` a `firmware/include/secrets.h`.
 3. Pon `CARLOS_WIFI_SSID`, `CARLOS_WIFI_PASSWORD` y un `CARLOS_DEVICE_PIN` **largo y aleatorio**, idéntico al de la web y de la app iOS.
-4. El parámetro `CARLOS_WEB_URL` es la URL pública donde publicas `web/`, **sin barra final**. El valor de ejemplo es GitHub Pages. Si usas Vercel, cámbialo por el dominio propio antes de grabar el firmware por primera vez.
+4. El parámetro `CARLOS_WEB_URL` es la URL pública donde publicas `web/`, **sin barra final**. La URL predeterminada ya es `https://car-los.vercel.app`, publicada desde `main` mediante Vercel.
 5. Sube el firmware al ESP32. Pines mantenidos: CS=5, DC=27, RST=4, SCK=18, MOSI=23. SPI=40 MHz.
 6. Comprueba en el monitor serie la IP local y abre **`http://IP-DEL-ESP32/app`** desde un PC conectado a la **misma red Wi-Fi**. Es una página local HTTP que carga el **código web actualizado** desde el servidor público, para que `ws://IP:81` no quede bloqueado por contenido mixto.
 7. Introduce la IP del ESP32 y el PIN, pulsa **Conectar** e inicia la simulación. La pantalla debería recibir paquetes y el navegador indicará ACK.
@@ -76,7 +76,7 @@ git commit -m "car-los: fresh web + ESP32 Wi-Fi foundation"
 git push origin main
 ```
 
-GitHub Pages en repositorios privados puede requerir un plan compatible. Si vas a usar Vercel, crea un proyecto estático desde GitHub, configura **Root Directory = `web`**, Framework Preset = Other, y despliega. **No hagas público el proyecto solo para forzar Pages** si añadiste archivos con claves.
+**Publicación automática actual:** Vercel ya está conectado a `brujoan/car-los`, raíz `web`. Cada commit en `main` despliega la web en `https://car-los.vercel.app` sin Xcode. El workflow duplicado de GitHub Pages se ha eliminado.
 
 ## Seguridad
 
