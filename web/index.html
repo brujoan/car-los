@@ -1,33 +1,25 @@
-car-los · V9 WEB
-C
-car-los V9 / WEB
-Navegación circular · Wi-Fi
-Cargando cartografía…ESP32 sin conectar
-Vista TFT
-240 × 240 px · reproducción exacta del fotograma
-PREVIEW
-SIMGPS
-0KM/H
-0.0MAPA Hz
-0ACK BLE→Wi-Fi
-▶ Reproducir trayecto↺ ReiniciarⅡ Pausar
-© OpenStreetMap contributors · OpenFreeMap · MapLibre
-Control de navegación
-SIMULADOR
-Ruta de prueba
-Poble-sec → Pl. CatalunyaBarceloneta → Port OlímpicCargar
-Origen y destino por coordenadas (opcional)
-Calcular ruta (OSRM demo)La ruta demo necesita internet; no es una API de producción.
-Ajustes V9
-Zoom 17.0
-Perspectiva 60°
-Velocidad simulada 35 km/h
-ESP32 · Conexión local
-Para enviar imágenes al ESP32, abre la web desde http://IP-DE-TU-ESP32. La versión HTTPS sirve para pruebas visuales.
-ConectarDesconectar
-Enviar fotogramas 5 Hz
-Transmisión activa
-GPS externo
-El puente nativo de iPhone puede transmitir ubicación al ESP32 en segundo plano. La web recibe las posiciones por Wi-Fi cuando está abierta.
-Usar GPS de la webVolver a simulador
-car-los · Arquitectura limpia 0.1Cargando…
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>car-los · V9 WEB</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.14.0/dist/maplibre-gl.css" />
+<link rel="stylesheet" href="./style.css" />
+<script defer src="https://unpkg.com/maplibre-gl@5.14.0/dist/maplibre-gl.js"></script>
+<script defer type="module" src="./src/main.js"></script>
+</head><body>
+<header><div class="logo"><span class="mark">C</span><div><h1>car-los <span class="micro">V9 / WEB</span></h1><p>Navegación circular · Wi-Fi</p></div></div><div class="right"><span id="map-status" class="state">Cargando cartografía…</span><span id="wifi-status" class="state">ESP32 sin conectar</span></div></header>
+<main>
+<section class="screen-col"><div class="screen-head"><div><h2>Vista TFT</h2><p>240 × 240 px · reproducción exacta del fotograma</p></div><span class="tag">PREVIEW</span></div>
+<div class="round-frame"><div id="map"></div><canvas id="tft-preview" width="240" height="240" aria-label="Simulación de la paleta de la TFT"></canvas><canvas id="hud-overlay" width="240" height="240" aria-label="HUD de navegación"></canvas><div class="car-arrow"><svg viewBox="0 0 42 46" aria-hidden="true"><path d="M21 1 36 39 21 29 6 39Z" fill="#ff282d" stroke="#050507" stroke-width="3" stroke-linejoin="round"/></svg></div><div class="mask"></div></div>
+<div class="metrics"><div><strong id="gps-source">SIM</strong><span>GPS</span></div><div><strong id="speed">0</strong><span>KM/H</span></div><div><strong id="frame-rate">0.0</strong><span>MAPA Hz</span></div><div><strong id="acks">0</strong><span>ACK Wi-Fi</span></div></div>
+<div class="controls"><button id="play" class="primary">▶ Reproducir trayecto</button><button id="reset">↺ Reiniciar</button><button id="pause">Ⅱ Pausar</button></div>
+<input id="progress" type="range" min="0" max="1000" value="0" aria-label="Progreso del trayecto"/>
+<p class="attribution">© OpenStreetMap contributors · OpenFreeMap · MapLibre</p>
+</section>
+<section class="panel"><div class="tabhead"><h2>Control de navegación</h2><span class="tag">SIMULADOR</span></div>
+<div class="group"><h3>Ruta de prueba</h3><div class="inline"><select id="route-preset"><option value="barcelona">Poble-sec → Pl. Catalunya</option><option value="coast">Barceloneta → Port Olímpic</option></select><button id="load-route">Cargar</button></div><label>Origen y destino por coordenadas (opcional)</label><div class="inline"><input id="start-coord" placeholder="41.3745,2.1568"/><input id="end-coord" placeholder="41.3870,2.1701"/></div><button id="route-online" class="wide">Calcular ruta (OSRM demo)</button><small>La ruta demo necesita internet; no es una API de producción.</small></div>
+<div class="group"><h3>Ajustes V9</h3><div class="field"><label>Zoom <strong id="zoom-label">17.0</strong></label><input id="zoom" type="range" min="14" max="19" step="0.1" value="17"/></div><div class="field"><label>Perspectiva <strong id="pitch-label">60°</strong></label><input id="pitch" type="range" min="0" max="60" step="1" value="60"/></div><div class="field"><label>Velocidad simulada <strong id="sim-speed-label">35 km/h</strong></label><input id="sim-speed" type="range" min="5" max="110" step="5" value="35"/></div></div>
+<div class="group"><h3>ESP32 · Conexión local</h3><small>Para enviar imágenes al ESP32, abre la web desde http://IP-DE-TU-ESP32. La versión HTTPS sirve para pruebas visuales.</small><div class="inline"><input id="device-ip" placeholder="192.168.1.50"/><input id="device-token" type="password" placeholder="PIN Wi-Fi"/></div><div class="inline"><button id="connect" class="primary">Conectar</button><button id="disconnect">Desconectar</button></div><div class="field"><label>Enviar fotogramas <strong id="send-fps-label">5 Hz</strong></label><input id="send-fps" type="range" min="1" max="10" step="1" value="5" /></div><div class="inline"><label class="check"><input type="checkbox" id="send-enabled" checked/> Transmisión activa</label></div></div>
+<div class="group"><h3>GPS externo</h3><p class="hint">El puente nativo de iPhone puede transmitir ubicación al ESP32 en segundo plano. La web recibe las posiciones por Wi-Fi cuando está abierta.</p><div class="inline"><button id="use-gps">Usar GPS de la web</button><button id="use-simulator">Volver a simulador</button></div></div>
+</section>
+</main><footer><span>car-los · Arquitectura limpia 0.1</span><span id="info">Cargando…</span></footer>
+</body></html>
