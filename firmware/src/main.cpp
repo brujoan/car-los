@@ -19,7 +19,8 @@ constexpr int TFT_CS = 5, TFT_DC = 27, TFT_RST = 4;
 constexpr int TFT_SCLK = 18, TFT_MOSI = 23;
 constexpr uint16_t W = 240, H = 240;
 constexpr size_t PIXELS_4BPP = W * H / 2;
-constexpr size_t MAX_ENCODED = 58000;
+// 4bpp frame is 28,800 bytes; worst-case PackBits adds one header per 128 bytes.
+constexpr size_t MAX_ENCODED = PIXELS_4BPP + (PIXELS_4BPP + 127) / 128 + 16;
 constexpr size_t MAX_WS_CLIENTS = 8;
 
 Adafruit_GC9A01A tft(TFT_CS, TFT_DC, TFT_RST);
@@ -33,7 +34,8 @@ const uint16_t palette[16] = {
 };
 static uint8_t active[PIXELS_4BPP];
 static uint8_t staging[PIXELS_4BPP];
-static uint8_t encoded[MAX_ENCODED];
+// Keep the incoming packet buffer on the heap: 58 KB of static BSS overflowed ESP32 DRAM.
+static uint8_t* encoded = nullptr;
 static uint16_t rgbRow[W];
 static bool authorized[MAX_WS_CLIENTS] = {};
 static uint8_t transmittingClient = 0xff;
@@ -193,6 +195,12 @@ void serveApp(){
 
 void setup(){
   Serial.begin(115200);
+  encoded = static_cast<uint8_t*>(malloc(MAX_ENCODED));
+  if(!encoded) {
+    Serial.printf("[car-los] FATAL: cannot allocate %u bytes for frame RX (free heap: %u)\n",
+                  (unsigned)MAX_ENCODED, (unsigned)ESP.getFreeHeap());
+    while(true) delay(1000);
+  }
   memset(active,0,sizeof(active));
   SPI.begin(TFT_SCLK,-1,TFT_MOSI,TFT_CS);
   tft.begin(40000000);tft.setRotation(0);tft.fillScreen(0x0000);
