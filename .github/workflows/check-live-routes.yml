@@ -1,0 +1,22 @@
+name: Car-los live routing smoke tests (one-time)
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tests/live_route_check.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  route-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate source and route parsing
+        run: node --check web/src/main.js && node --test tests/routing.test.mjs tests/protocol.test.mjs tests/transport.test.mjs
+      - name: Fetch four actual Barcelona driving routes from community services
+        run: node tests/live_route_check.mjs
