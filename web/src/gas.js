@@ -42,7 +42,7 @@ export async function gasPlan(start,end,plan,retry,active){
     if(allowed.length){
       const fallback=result.fallback;
       for(const r of allowed){delete r.alternatives;r.checkedMarkers=markers.length;}
-      return {...allowed[0],alternatives:allowed.slice(1),fallback};
+      return {...allowed[0],alternatives:allowed.slice(1),fallback,gasMarkers:markers};
     }
     // TomTom accepts ten avoidance rectangles. Always check the full set again.
     if(attempt===3||previous===blocked.size)break;

@@ -35,3 +35,12 @@ main{max-width:1200px;margin:0 auto;padding:32px 26px;display:grid;grid-template
 @media(max-width:370px){main{padding:10px}.screen-col{padding:12px 4px}}
 #overview image{filter:grayscale(1) invert(1) brightness(1.6)}
 .round-frame{overflow:clip;isolation:isolate}#map{clip-path:circle(120px at center)}
+#progress{width:100%;height:6px;accent-color:#ff343f}
+#nav-state{text-align:center;color:#e5e6ed;min-height:20px}
+#overview{margin-top:12px}
+.gas-key{color:#51efd3;font-size:17px}
+#gas-count{color:#b4bac2}
+#show-gas{accent-color:#51efd3}
+#device-state{margin-top:12px;color:#cbd1da}
+#gps-source{font-size:14px}
+#locate{border-color:#593239;color:#ffb1b8;background:#25181d}

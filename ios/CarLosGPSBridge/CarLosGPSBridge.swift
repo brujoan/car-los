@@ -52,13 +52,18 @@ final class GPSBridge: NSObject, ObservableObject, CLLocationManagerDelegate {
         manager.delegate = self
         manager.activityType = .automotiveNavigation
         manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
-        manager.distanceFilter = 2
+        manager.distanceFilter = kCLDistanceFilterNone
         manager.pausesLocationUpdatesAutomatically = false
         manager.headingFilter = 3
     }
 
     private func isPrivateIPv4(_ host: String) -> Bool {
-        let octets = host.split(separator: ".").compactMap { Int($0) }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4, parts.allSatisfy({ part in
+            guard let number = Int(part) else { return false }
+            return String(number) == String(part)
+        }) else { return false }
+        let octets = parts.compactMap { Int($0) }
         guard octets.count == 4, octets.allSatisfy({ (0...255).contains($0) }) else { return false }
         return octets[0] == 10 || (octets[0] == 172 && (16...31).contains(octets[1])) ||
             (octets[0] == 192 && octets[1] == 168)
@@ -66,7 +71,9 @@ final class GPSBridge: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     func start() {
         guard !navigating else { return }
-        guard !deviceIP.isEmpty, !pin.isEmpty else {
+        deviceIP = deviceIP.trimmingCharacters(in: .whitespacesAndNewlines)
+        pin = pin.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !deviceIP.isEmpty, pin.count >= 12 else {
             status = "Configura la IP y el PIN del ESP32"
             return
         }
@@ -82,9 +89,6 @@ final class GPSBridge: NSObject, ObservableObject, CLLocationManagerDelegate {
         UserDefaults.standard.set(deviceIP, forKey: "device-ip")
         GPSSecrets.set(pin)
         manager.requestWhenInUseAuthorization()
-        if manager.authorizationStatus == .authorizedWhenInUse {
-            manager.requestAlwaysAuthorization()
-        }
         if manager.authorizationStatus == .denied || manager.authorizationStatus == .restricted {
             status = "Permite utilizar la ubicación desde Ajustes"
             return
@@ -118,9 +122,9 @@ final class GPSBridge: NSObject, ObservableObject, CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager,
                          didUpdateLocations locations: [CLLocation]) {
         guard navigating, let location = locations.last else { return }
-        guard location.horizontalAccuracy >= 0, location.horizontalAccuracy <= 85 else { return }
+        guard location.horizontalAccuracy >= 0, location.horizontalAccuracy <= 65 else { return }
         let age = abs(location.timestamp.timeIntervalSinceNow)
-        guard age <= 10, Date().timeIntervalSince(lastSentAt) >= 0.18 else { return }
+        guard age <= 6, Date().timeIntervalSince(lastSentAt) >= 0.18 else { return }
         guard !sending else { return }
         lastSentAt = Date()
         lastCoordinate = String(format: "%.6f, %.6f", location.coordinate.latitude,
@@ -140,14 +144,14 @@ final class GPSBridge: NSObject, ObservableObject, CLLocationManagerDelegate {
         request.timeoutInterval = 2.5
         request.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
         request.setValue(pin, forHTTPHeaderField: "X-CarLos-Token")
-        let safeHeading = (heading >= 0 && heading <= 360) ? heading :
-            ((location.course >= 0 && location.course <= 360) ? location.course : 0)
+        let safeHeading = location.speed > 1 && location.course >= 0 ? location.course : heading
         let speed = max(0, location.speed * 3.6)
         let fields: [String: String] = [
             "lat": String(format: "%.7f", location.coordinate.latitude),
             "lon": String(format: "%.7f", location.coordinate.longitude),
             "heading": String(format: "%.1f", safeHeading),
             "speedKmh": String(format: "%.1f", speed),
+            "accuracy": String(format: "%.1f", location.horizontalAccuracy),
             "fixAgeMs": String(Int(abs(location.timestamp.timeIntervalSinceNow) * 1000))
         ]
         request.httpBody = fields.sorted { $0.key < $1.key }
@@ -155,6 +159,7 @@ final class GPSBridge: NSObject, ObservableObject, CLLocationManagerDelegate {
         URLSession.shared.dataTask(with: request) { [weak self] _, response, error in
             Task { @MainActor in
                 guard let self else { return }
+                guard self.navigating else { return }
                 self.sending = false
                 if let error {
                     self.errorCount += 1
@@ -184,6 +189,7 @@ struct CarLosGPSBridgeApp: App {
                             .autocorrectionDisabled()
                         SecureField("PIN del dispositivo", text: $bridge.pin)
                     }
+                    .disabled(bridge.navigating)
                     Section("Navegación") {
                         HStack {
                             Text("Estado")
@@ -195,6 +201,9 @@ struct CarLosGPSBridgeApp: App {
                         Text("Posiciones enviadas: \(bridge.count)")
                             .font(.caption)
                         if bridge.navigating {
+                            if let page = URL(string: "http://\(bridge.deviceIP)/app") {
+                                Link("Abrir navegador en Safari", destination: page)
+                            }
                             Button("Detener envío GPS", role: .destructive) { bridge.stop() }
                         } else {
                             Button("Iniciar navegación y GPS") { bridge.start() }
@@ -202,7 +211,7 @@ struct CarLosGPSBridgeApp: App {
                         }
                     }
                     Section {
-                        Text("La web controla el mapa y la TFT. Esta app solo envía tu posición al ESP32 mientras activas la navegación. iOS no garantiza una frecuencia fija en segundo plano.")
+                        Text("Inicia el GPS y abre el navegador para cargar la ruta. Cuando el ESP32 la confirme, puedes bloquear el iPhone. Mantén esta app abierta en segundo plano. Para finalizar, detén el envío GPS.")
                             .font(.footnote)
                     }
                 }

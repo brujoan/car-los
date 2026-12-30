@@ -17,22 +17,27 @@
 </header>
 <main>
 <section class="screen-col">
-  <div class="screen-head"><div><h2>Vista TFT</h2><p>240 × 240 px · mapa completo · HUD flotante</p></div><span class="tag">PREVIEW</span></div>
-  <div class="round-frame"><div id="map"></div><canvas id="tft-preview" width="240" height="240" aria-label="Simulación de paleta de la TFT"></canvas><canvas id="hud-overlay" width="240" height="240" aria-label="HUD de navegación"></canvas><div class="car-arrow"><svg viewBox="0 0 42 46" aria-hidden="true"><path d="M21 1 36 39 21 29 6 39Z" fill="#ff282d" stroke="#050507" stroke-width="3" stroke-linejoin="round"/></svg></div><div class="mask"></div></div>
-  <p id="nav-summary" class="nav-summary" aria-live="polite">Buscando ruta por calles...</p>
-  <div class="metrics"><div><strong id="gps-source">SIM</strong><span>GPS</span></div><div><strong id="speed">0</strong><span>KM/H</span></div><div><strong id="frame-rate">0.0</strong><span>CAPTURAS Hz</span></div><div><strong id="acks">0</strong><span>ENVIADOS</span></div></div>
-  <div class="controls"><button id="play" class="primary" disabled>▶ Reproducir trayecto</button><button id="reset">↺ Reiniciar</button><button id="pause">Ⅱ Pausar</button></div>
-  <input id="progress" type="range" min="0" max="1000" value="0" aria-label="Progreso del trayecto" />
-  <label class="preview-choice"><input id="preview-paletted" type="checkbox"/> Mostrar colores reales de la TFT (16 colores)</label>
+  <div class="screen-head"><div><h2>Navegación</h2><p>Posición y próxima maniobra</p></div><span class="tag">GPS</span></div>
+  <div class="round-frame"><div id="map"></div><canvas id="hud-overlay" width="240" height="240" aria-label="HUD de navegación"></canvas><div class="car-arrow"><svg viewBox="0 0 42 46" aria-hidden="true"><path d="M21 1 36 39 21 29 6 39Z" fill="#ff282d" stroke="#050507" stroke-width="3" stroke-linejoin="round"/></svg></div><div class="mask"></div></div>
+  <p id="nav-summary" class="nav-summary" aria-live="polite">Elige un destino y usa tu ubicación o busca un origen.</p>
+  <div class="metrics">
+   <div><strong id="gps-source">—</strong><span>GPS</span></div>
+   <div><strong id="speed">—</strong><span>KM/H</span></div>
+   <div><strong id="gps-rate">—</strong><span>GPS Hz</span></div>
+   <div><strong id="tft-rate">—</strong><span>TFT FPS</span></div>
+  </div>
+  <div class="controls"><button id="start-nav" class="primary" disabled>Iniciar navegación</button><button id="stop-nav" disabled>Finalizar</button></div>
+  <p id="nav-state" role="status" class="hint">Sin navegación activa</p>
+  <progress id="progress" max="1000" value="0" aria-label="Progreso del trayecto"></progress>
   <p class="attribution">© OpenStreetMap contributors · OpenFreeMap · MapLibre · FOSSGIS</p>
 </section>
 <section class="panel">
-  <div class="tabhead"><h2>Control de navegación</h2><span class="tag">SIMULADOR</span></div>
-  <div class="group"><h3>Rutas de prueba reales</h3>
+  <div class="tabhead"><h2>Control de navegación</h2><span class="tag">V9</span></div>
+  <div class="group"><h3>Planificar ruta</h3>
     <label class="check traffic-toggle"><input type="checkbox" id="live-route"/> Usar tráfico de TomTom al calcular</label>
     <label class="check traffic-toggle"><input type="checkbox" id="gas"/><strong>gas</strong> · Evitar marcadores a 20 m</label>
     <small id="gas-note" aria-live="polite" hidden></small>
-    <div class="inline"><select id="route-preset"><option value="cross">Sants → Sagrada Família</option><option value="barcelona">Poble-sec → Pl. Catalunya</option><option value="coast">Barceloneta → Port Olímpic</option><option value="sants">Plaça Espanya → Sants</option><option value="eixample">Sagrada Família → Arc de Triomf</option></select><button id="load-route">Calcular</button></div>
+    <button id="locate" class="wide">Usar mi ubicación</button>
     <label for="start-place">Origen</label>
     <div class="place"><input type="search" autocomplete="off" id="start-place" placeholder="Dirección, ciudad o lugar" maxlength="160"/>
       <div id="start-results" aria-live="polite"></div></div>
@@ -44,37 +49,32 @@
     <small>TomTom recibe origen y destino al activar tráfico o si gas necesita calcular desvíos. Si falla, se usa OSRM o Valhalla sin tráfico en directo.</small>
   </div>
   <div class="group"><h3>Rutas alternativas y tráfico</h3>
+    <label class="check"><input type="checkbox" id="show-gas" checked/> <span class="gas-key">●</span> Mostrar puntos GAS <span id="gas-count"></span></label>
     <div id="comparison" hidden>
       <div id="overview"></div>
       <div id="choices" aria-label="Elegir recorrido"></div>
     </div>
-    <p id="alternatives-status" class="hint">Consultando alternativas...</p>
+    <p id="alternatives-status" class="hint">Calcula una ruta para comparar recorridos.</p>
     <label class="check traffic-toggle"><input type="checkbox" id="traffic-enabled" checked/>
       <span><strong>Tráfico oficial SCT</strong> · <span class="traffic-yellow">amarillo</span> = tramos afectados</span></label>
     <p id="traffic-status" class="traffic-note" aria-live="polite">Solicitando retenciones reales al SCT…</p>
-    <p id="eta-status" class="hint">La ETA de OSRM aún no incorpora datos de tráfico en tiempo real.</p>
+    <p id="eta-status" class="hint"></p>
     <a class="traffic-link" href="https://cit.transit.gencat.cat/" target="_blank" rel="noopener noreferrer">Consulta las incidencias oficiales de Cataluña</a>
     <small>Capa independiente del Servei Català de Trànsit (datos públicos, actualización cada ~8 min). Solo destaca las retenciones y congestiones comunicadas; no equivale al tráfico de Google ni altera automáticamente el cálculo OSRM. Si SCT falla, no se muestran incidencias inventadas. Puede no cubrir calles urbanas.</small>
   </div>
   <div class="group"><h3>Ajustes V9</h3>
     <div class="field"><label>Zoom <strong id="zoom-label">17.0</strong></label><input id="zoom" type="range" min="14" max="19" step="0.1" value="17"/></div>
     <div class="field"><label>Perspectiva <strong id="pitch-label">60°</strong></label><input id="pitch" type="range" min="0" max="60" step="1" value="60"/></div>
-    <div class="field"><label>Velocidad simulada <strong id="sim-speed-label">35 km/h</strong></label><input id="sim-speed" type="range" min="5" max="110" step="5" value="35"/></div>
   </div>
-  <div class="group"><h3>ESP32 · Conexión Wi-Fi local</h3>
-    <small>Para transmitir a la pantalla abre <b>http://IP-DE-TU-ESP32/app</b> en el mismo Wi-Fi. Desde una URL HTTPS pública el navegador bloquea WebSocket local inseguro.</small>
-    <div class="inline"><input id="device-ip" placeholder="192.168.1.50" aria-label="IP del ESP32"/><input id="device-token" type="password" placeholder="PIN Wi-Fi" aria-label="PIN del dispositivo"/></div>
-    <div class="inline"><button id="connect" class="primary">Conectar</button><button id="disconnect">Desconectar</button></div>
-    <div class="field"><label>Captura y envío <strong id="send-fps-label">15 Hz</strong></label><input id="send-fps" type="range" min="1" max="15" step="1" value="15"/></div>
-    <small>ESP32 · <strong id="ack-rate">—</strong> Hz confirmados por Wi-Fi. El firmware dibuja hasta 15 FPS.</small>
-    <label class="check"><input type="checkbox" id="send-enabled" checked/> Transmisión activa</label>
-  </div>
-  <div class="group"><h3>GPS externo</h3><p class="hint">El puente iOS permite transmitir GPS al ESP32. El renderizado web solo sigue activo mientras el navegador ejecuta la página; la pantalla bloqueada necesita un renderizador independiente.</p>
-    <div class="inline"><button id="use-gps">Usar GPS de la web</button><button id="use-simulator">Volver a simulador</button></div>
+  <div class="group"><h3>ESP32 · GPS del iPhone</h3>
+    <small id="device-help">Para navegar con la pantalla bloqueada, activa car-los GPS en el iPhone y abre http://IP-DE-LA-PLACA/app. Conecta con el PIN, selecciona el destino e inicia la navegación.</small>
+    <div class="inline"><input id="device-ip" readonly placeholder="IP de la placa" aria-label="IP del ESP32"/><input id="device-token" type="password" placeholder="PIN de la TFT" aria-label="PIN del dispositivo"/></div>
+    <div class="inline"><button id="connect" class="primary">Conectar</button><button id="disconnect">Desconectar web</button></div>
+    <small id="device-state" role="status">La placa dibuja la ruta localmente. El recálculo de desvíos requiere la web activa.</small>
   </div>
 </section>
 </main>
-<footer><span>car-los · V9 0.7 · Seguimiento fluido · TFT 16 colores</span><span id="info" aria-live="polite">Preparando mapa…</span></footer>
+<footer><span>car-los · V9 0.8 · Seguimiento fluido · TFT 16 colores</span><span id="info" aria-live="polite">Preparando mapa…</span></footer>
 </body>
 </html>
 

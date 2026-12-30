@@ -61,16 +61,24 @@ function placeField(key){
     return point;
   }};
 }
-export function initPlaces(calculate){
+export function initPlaces(calculate,locate,changed){
   const start=placeField('start'),end=placeField('end');
-  $('route-online').onclick=()=>{
-    const a=start.get(),b=a&&end.get();
-    if(b)calculate(a,b);
+  let automatic=true;
+  $('start-place').addEventListener('input',()=>{automatic=!$('start-place').value;changed();});
+  $('end-place').addEventListener('input',changed);
+  async function current(){
+    try{
+      const coords=await locate();
+      automatic=true;start.select('Mi ubicación',coords);return coords;
+    }catch(e){$('nav-state').textContent=e.message;$('alternatives-status').textContent=e.message;}
+  }
+  $('locate').onclick=async()=>{if(await current())changed();};
+  $('route-online').onclick=async()=>{
+    const b=end.get();if(!b)return;
+    const a=automatic?await current():start.get();
+    if(a)calculate(a,b);
   };
-  return preset=>{
-    const [a,b]=preset.name.split(' → ');
-    start.select(a,preset.start);end.select(b,preset.end);
-  };
+  return ()=>{automatic=true;start.select('Mi ubicación',null);};
 }
 
 const colors=['#ff505c','#56c5ff','#b299ff','#56dfad'];
@@ -86,7 +94,19 @@ function project([lon,lat]){
 }
 export function initOverview(choose,km){
   const host=$('overview'),cards=$('choices');
-  let routes=[],active=0;
+  let routes=[],active=0,markers=[],pending=false;
+  async function loadMarkers(){
+    if(pending||markers.length||!$('show-gas').checked||!routes.length)return;
+    pending=true;
+    try{
+      const response=await fetch(new URL('/api/gas',import.meta.url),{signal:AbortSignal.timeout(10000)});
+      if(!response.ok)throw Error();
+      markers=(await response.json()).points;
+      draw();
+    }catch{$('gas-count').textContent='· No disponibles';}
+    finally{pending=false;}
+  }
+  $('show-gas').onchange=()=>{draw();loadMarkers();};
   function draw(){
     const w=host.clientWidth,h=host.clientHeight;
     if(!routes.length||!w||!h)return;
@@ -112,6 +132,17 @@ export function initOverview(choose,km){
       return line;
     });
     const delays=svg(root,'g',{'pointer-events':'none'});
+    let visible=0;
+    if($('show-gas').checked){
+      const dots=svg(root,'g',{'pointer-events':'none','aria-label':'Puntos GAS'});
+      for(const point of markers){
+        const [cx,cy]=pixel(project(point));
+        if(cx<0||cy<0||cx>w||cy>h)continue;
+        visible++;
+        svg(dots,'circle',{cx,cy,r:4.2,fill:'#51efd3',stroke:'#032821','stroke-width':1.7});
+      }
+    }
+    $('gas-count').textContent=$('show-gas').checked&&markers.length?'· '+visible+' de '+markers.length+' en vista':'';
     const pins=svg(root,'g',{'pointer-events':'none'});
     for(const [label,p] of [['A',tracks[0][0]],['B',tracks[0].at(-1)]]){
       const [x,y]=pixel(p);
@@ -122,7 +153,7 @@ export function initOverview(choose,km){
     credit.href='https://www.openstreetmap.org/copyright';credit.target='_blank';credit.rel='noopener';
     credit.textContent='© OpenStreetMap contributors';host.append(credit);
     function activate(i){
-      if(active!==i){active=i;choose(i);}
+      if(active!==i){if(choose(i)===false)return;active=i;}
       paths.forEach((line,n)=>{
         line.setAttribute('stroke-width',i===n?5:3.5);
         line.setAttribute('opacity',i===n?1:.8);
@@ -140,6 +171,9 @@ export function initOverview(choose,km){
   new ResizeObserver(draw).observe(host);
   return options=>{
     routes=options;active=0;
+    if(!routes.length){markers=[];$('gas-count').textContent='';}
+    if(options[0]?.gasMarkers)markers=options[0].gasMarkers;
+    loadMarkers();
     $('comparison').hidden=!routes.length;
     host.replaceChildren();cards.replaceChildren();
     routes.forEach((r,i)=>{

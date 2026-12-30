@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {routeGeometry} from '../web/src/routing.js';
+import {encodeNavigation} from '../web/src/navigation.js';
+import {ESPLink} from '../web/src/transport.js';
+import {crc32} from '../web/src/protocol.js';
+const route={track:routeGeometry([[2.1,41.4],[2.102,41.4],[2.102,41.405]]),maneuvers:[{at:165,modifier:'left',type:'turn',name:'Carrer de París'}]};
+test('NAV8 serializes metric geometry, street names and bounded street context',()=>{
+ const bytes=encodeNavigation(route,Array(9000).fill([0,5,-10,20]),17,60);
+ const v=new DataView(bytes.buffer);
+ assert.equal(v.getUint16(4,true),3);
+ assert.equal(v.getInt32(12,true),2100000);
+ assert.equal(v.getUint8(64),1);
+ assert.equal(new TextDecoder().decode(bytes.slice(65,80)),'Carrer de Paris');
+ assert.ok(bytes.length<=49152);
+ assert.throws(()=>encodeNavigation({...route,track:{points:Array(5000)}},[],17,60));
+});
+test('single upload and receipt survive independent GPS messages',async()=>{
+ const data=encodeNavigation(route,Array(500).fill([0,0,20,20]),17,60);
+ let gps=0;
+ const sent=[],link=new ESPLink(()=>{},()=>gps++,()=>{});
+ link.ws={send:x=>sent.push(x)};link.onMessage('NAV8 OK');
+ const done=link.upload(data);
+ assert.equal(sent[0][0],208);assert.equal(new DataView(sent[0].buffer).getUint32(5,true),crc32(data));
+ assert.equal(sent.at(-1)[0],210);
+ assert.deepEqual(Uint8Array.from(sent.slice(1,-1).flatMap(p=>[...p.slice(5)])),data);
+ const count=sent.length;
+ link.onMessage('NAV READY');await done;
+ link.onMessage('{"type":"gps"}');assert.equal(gps,1);assert.equal(sent.length,count);
+});

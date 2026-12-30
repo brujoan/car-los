@@ -1,65 +1,56 @@
-import {SIZE,rgbaTo4bpp,packBits,beginPacket,chunkPacket,commitPacket,parseAck} from './protocol.js';
-
-// Only connects from HTTP local-origin/localhost. HTTPS→ws://LAN is mixed content.
-// A single in-flight frame keeps memory bounded and avoids queueing stale maps.
+import {crc32} from './protocol.js';
 export class ESPLink {
-  constructor(onStatus=()=>{},onGPS=()=>{}) {
-    this.ws=null;this.onStatus=onStatus;this.onGPS=onGPS;
-    this.pending=null;this.sequence=0;this.lastAck=0;this.sent=0;this.confirmed=0;this.authenticated=false;
+  constructor(onStatus,onGPS,onStats){
+    Object.assign(this,{onStatus,onGPS,onStats,ws:null,ready:false,pending:null});
   }
   connect(host,token){
-    if(this.ws)this.disconnect();
-    this.authenticated=false;
-    if(!/^([a-z0-9.-]+|\[[a-f0-9:]+\])$/i.test(host)) throw Error('Dirección de placa inválida');
-    if(location.protocol==='https:') throw Error('Abre la web local HTTP del ESP32 para usar Wi-Fi; HTTPS bloquea ws:// local.');
-    this.token=token;
-    const ws=new WebSocket(`ws://${host}:81/`);
-    ws.binaryType='arraybuffer';this.ws=ws;
-    ws.onopen=()=>{ws.send('AUTH '+token);this.onStatus('Autenticando ESP32…');};
-    ws.onmessage=e=>this.onMessage(e.data);
-    ws.onclose=()=>{if(this.ws===ws){this.ws=null;this.pending=null;this.authenticated=false;this.onStatus('ESP32 desconectado');}};
+    if(location.protocol!=='http:'||host!==location.hostname)throw Error('Abre http://IP-DE-LA-PLACA/app para conectar.');
+    if(token.length<12)throw Error('Introduce el PIN de la TFT.');
+    this.disconnect();
+    const ws=this.ws=new WebSocket('ws://'+host+':81/');
+    this.onStatus('Conectando…');
+    ws.onopen=()=>ws.send('AUTH '+token);
+    ws.onclose=()=>{if(this.ws===ws){this.disconnect();this.onStatus('ESP32 desconectado');}};
     ws.onerror=()=>this.onStatus('Error de conexión Wi-Fi');
+    ws.onmessage=({data})=>{
+      if(this.ws===ws)this.onMessage(data);
+    };
   }
-  disconnect(){const old=this.ws;this.ws=null;this.pending=null;this.authenticated=false;if(old)old.close();}
-  get ready(){return this.ws?.readyState===WebSocket.OPEN && this.authenticated;}
   onMessage(data){
-    if(typeof data==='string'){
-      if(data==='AUTH OK'){this.authenticated=true;this.onStatus('ESP32 listo');return;}
-      if(data==='AUTH FAIL'){this.authenticated=false;this.onStatus('PIN incorrecto');return;}
-      try{const msg=JSON.parse(data);if(msg.type==='gps')this.onGPS(msg);}catch{}
-      return;
-    }
-    const ack=parseAck(data);
-    if(ack && this.pending?.id===ack.id){
-      this.pending=null;
-      if(ack.ok){this.confirmed++;this.lastAck=performance.now();this.onStatus('ESP32 · fotograma confirmado');}
-      else this.onStatus('ESP32 rechazó fotograma');
-    }
+      if(data==='NAV8 OK'){this.ready=true;this.onStatus('ESP32 conectado · 0.8');return;}
+      if(data==='AUTH OK'||data==='AUTH FAIL'){
+        this.disconnect();this.onStatus(data==='AUTH OK'?'Instala el firmware 0.8':'PIN incorrecto');return;
+      }
+      if(data==='NAV READY'||data==='NAV ERROR'){this.pending?.(data==='NAV READY');return;}
+      if(data==='STOP OK'){this.onStatus('ESP32 en espera');return;}
+      let msg;
+      try{msg=JSON.parse(data);}catch{return;}
+      if(msg.type==='gps')this.onGPS(msg);
+      if(msg.type==='stats')this.onStats(msg);
   }
-  sendFrame(ctx){
-    const image=ctx.getImageData(0,0,SIZE,SIZE);
-    return this.send4bpp(rgbaTo4bpp(image.data));
+  disconnect(){
+    this.ready=false;this.pending?.(false);
+    const old=this.ws;this.ws=null;old?.close();
   }
-  send4bpp(raw){
-    if(!this.ready||this.pending)return false;
-    if(this.ws.bufferedAmount>16_384)return false;
-    if(!(raw instanceof Uint8Array)||raw.length!==SIZE*SIZE/2)throw Error('Packed frame must be 28,800 bytes');
-    const compressed=packBits(raw);
-    const encoding=compressed.length<raw.length?1:0;
-    const payload=encoding?compressed:raw;
-    const id=++this.sequence;
-    this.pending={id,when:performance.now()};
-    this.ws.send(beginPacket(id,payload,encoding));
-    for(let offset=0;offset<payload.length;offset+=1400){
-      this.ws.send(chunkPacket(id,offset,payload.subarray(offset,offset+1400)));
-    }
-    this.ws.send(commitPacket(id));this.sent++;
-    return true;
-  }
-  tick(){
-    if(this.pending&&performance.now()-this.pending.when>2500){
-      this.onStatus('ESP32 sin respuesta: reiniciando cola');
-      this.pending=null;this.ws?.close();
-    }
+  stop(){this.pending?.(false);if(this.ready)this.ws.send('STOP');}
+  upload(data){
+    if(!this.ready||this.pending)throw Error('Conecta el ESP32 antes de enviar la ruta.');
+    const header=new Uint8Array(9),v=new DataView(header.buffer);
+    header[0]=0xd0;v.setUint32(1,data.length,true);v.setUint32(5,crc32(data),true);
+    return new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>this.pending?.(false),15000);
+      this.pending=ok=>{
+        clearTimeout(timer);this.pending=null;
+        if(ok)resolve();else reject(Error('La placa no confirmó la ruta. Comprueba la conexión.'));
+      };
+      try{
+        this.ws.send(header);
+        for(let i=0;i<data.length;i+=1024){
+          const part=data.subarray(i,i+1024),packet=new Uint8Array(5+part.length);
+          packet[0]=0xd1;new DataView(packet.buffer).setUint32(1,i,true);packet.set(part,5);this.ws.send(packet);
+        }
+        this.ws.send(new Uint8Array([0xd2]));
+      }catch{this.pending(false);}
+    });
   }
 }
