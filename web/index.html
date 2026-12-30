@@ -30,14 +30,21 @@
   <div class="tabhead"><h2>Control de navegación</h2><span class="tag">SIMULADOR</span></div>
   <div class="group"><h3>Rutas de prueba reales</h3>
     <div class="inline"><select id="route-preset"><option value="barcelona">Poble-sec → Pl. Catalunya</option><option value="coast">Barceloneta → Port Olímpic</option><option value="sants">Plaça Espanya → Sants</option><option value="eixample">Sagrada Família → Arc de Triomf</option></select><button id="load-route">Calcular</button></div>
-    <label>Origen y destino (latitud,longitud)</label>
-    <div class="inline"><input id="start-coord" placeholder="41.3745,2.1568" aria-label="Coordenadas origen"/><input id="end-coord" placeholder="41.3870,2.1701" aria-label="Coordenadas destino"/></div>
-    <button id="route-online" class="wide">Calcular ruta real en coche</button>
+    <label for="start-place">Origen</label>
+    <div class="place"><input type="search" autocomplete="off" id="start-place" placeholder="Dirección, ciudad o lugar" maxlength="160"/>
+      <div id="start-results" aria-live="polite"></div></div>
+    <label for="end-place">Destino</label>
+    <div class="place"><input type="search" autocomplete="off" id="end-place" placeholder="Dirección, ciudad o lugar" maxlength="160"/>
+      <div id="end-results" aria-live="polite"></div></div>
+    <button id="route-online" class="wide primary">Calcular ruta en coche</button>
+    <small>Búsqueda con Photon · © OpenStreetMap</small>
     <small>OSRM y Valhalla (servicios públicos de demostración). No necesitan registro ni tarjeta; las rutas dependen de Internet y de la disponibilidad de estos servidores. Nunca dibujamos líneas rectas como sustituto.</small>
   </div>
   <div class="group"><h3>Rutas alternativas y tráfico</h3>
-    <label for="route-alternative">Recorrido por calles reales</label>
-    <select id="route-alternative" disabled><option>Calculando alternativas...</option></select>
+    <div id="comparison" hidden>
+      <div id="overview"></div>
+      <div id="choices" aria-label="Elegir recorrido"></div>
+    </div>
     <p id="alternatives-status" class="hint">Consultando alternativas...</p>
     <label class="check traffic-toggle"><input type="checkbox" id="traffic-enabled" checked/>
       <span><strong>Tráfico oficial SCT</strong> · <span class="traffic-yellow">amarillo</span> = tramos afectados</span></label>
@@ -63,6 +70,6 @@
   </div>
 </section>
 </main>
-<footer><span>car-los · V9 0.3 · Seguimiento fluido · TFT 16 colores</span><span id="info" aria-live="polite">Preparando mapa…</span></footer>
+<footer><span>car-los · V9 0.5 · Seguimiento fluido · TFT 16 colores</span><span id="info" aria-live="polite">Preparando mapa…</span></footer>
 </body>
 </html>

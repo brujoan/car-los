@@ -1,9 +1,10 @@
+import {initOverview,initPlaces} from './planner.js';
 import {ESPLink} from './transport.js';
 import {rgbaTo4bpp,PALETTE} from './protocol.js';
 import {CameraFollower,routeLookaheadBearing,AdaptiveETA,shortestTurn} from './motion.js';
 import {drawNavigationHUD} from './hud.js';
 import {OfficialTraffic} from './traffic.js';
-import {ROUTE_PRESETS,fetchRoadRoute,coordsFromInput,atDistance,projectOntoTrack,nextManeuver,metersBetween,bearingBetween} from './routing.js';
+import {ROUTE_PRESETS,fetchRoadRoute,atDistance,projectOntoTrack,nextManeuver,metersBetween,bearingBetween} from './routing.js';
 
 const $=id=>document.getElementById(id);
 const SIZE=240;
@@ -142,6 +143,8 @@ function updateStats(){
 }
 async function calculate(start,end,{origin='manual'}={}){
  const id=++routeRequest;
+ routeOptions=[];showOverview([]);
+ $('alternatives-status').textContent='Consultando alternativas…';
  running=false;
  route=null;
  progress=0;
@@ -156,15 +159,7 @@ async function calculate(start,end,{origin='manual'}={}){
    if(id!==routeRequest)return;
    route=result;
    routeOptions=[result,...(result.alternatives||[])];
-   const altSelect=$('route-alternative');
-   if(altSelect){
-     altSelect.replaceChildren(...routeOptions.map((option,i)=>{
-       const el=document.createElement('option');el.value=String(i);
-       el.textContent=`${i===0?'Recomendada':'Alternativa '+i} · ${km(option.meters)} · ${Math.ceil(option.seconds/60)} min`;
-       return el;
-     }));
-     altSelect.disabled=routeOptions.length<2;
-   }
+   showOverview(routeOptions);
    if($('alternatives-status'))$('alternatives-status').textContent=routeOptions.length>1
      ?`${routeOptions.length} rutas por calles disponibles · sin congestión en directo`
      :'Este servicio solo devuelve una ruta para el trayecto';
@@ -182,6 +177,7 @@ async function calculate(start,end,{origin='manual'}={}){
    title(mapReady?'Mapa y ruta real disponibles':'Ruta lista · cargando mapa');
    status(`${result.provider} · ${km(result.meters)} · ${Math.ceil(result.seconds/60)} min · ${result.track.points.length} puntos de calle`);
  }catch(e){if(id!==routeRequest)return;
+   $('alternatives-status').textContent=e.message;
    // Fail closed: never show beeline paths through buildings.
    status('Ruta NO disponible: '+e.message);
    $('nav-summary').textContent='No hay ruta válida; no se trazará ninguna línea recta.';
@@ -225,7 +221,10 @@ function capture(timestamp){
    lastDraw=timestamp;redraws++;
    try{
      baseCtx.clearRect(0,0,SIZE,SIZE);
-     baseCtx.drawImage(map.getCanvas(),0,0,SIZE,SIZE);
+     // Crop the overscan in physical pixels, keeping the arrow and HUD at 1:1.
+     const canvas=map.getCanvas(),ratio=SIZE/$('map').clientWidth;
+     const w=canvas.width*ratio,h=canvas.height*ratio;
+     baseCtx.drawImage(canvas,(canvas.width-w)/2,(canvas.height-h)/2,w,h,0,0,SIZE,SIZE);
      renderHud(baseCtx);
      const packed=rgbaTo4bpp(baseCtx.getImageData(0,0,SIZE,SIZE).data);
      const img=tftImage.data;
@@ -261,16 +260,17 @@ $('play').onclick=()=>{if(!route)return;source='SIM';$('gps-source').textContent
 $('pause').onclick=()=>{running=false;};
 $('reset').onclick=()=>{running=false;adaptiveETA.reset();source='SIM';$('gps-source').textContent='SIM';setSimulationPosition(0);$('speed').textContent='0';};
 $('progress').oninput=e=>{running=false;adaptiveETA.reset();source='SIM';$('gps-source').textContent='SIM';setSimulationPosition((route?.track.distance||0)*Number(e.target.value)/1000);};
-$('load-route').onclick=()=>{const p=ROUTE_PRESETS[$('route-preset').value]||ROUTE_PRESETS.barcelona;calculate(p.start,p.end);};
-$('route-alternative').onchange=e=>{
- const selection=routeOptions[Number(e.target.value)];if(!selection)return;
+$('load-route').onclick=()=>{const p=ROUTE_PRESETS[$('route-preset').value]||ROUTE_PRESETS.barcelona;fillPlaces(p);calculate(p.start,p.end);};
+const showOverview=initOverview(index=>{
+ const selection=routeOptions[index];if(!selection)return;
  route=selection;progress=0;running=false;adaptiveETA.reset();source='SIM';
  gps=[...route.track.points[0]];bearing=routeLookaheadBearing(route.track,0);
  follower.reset(gps,bearing);$('gps-source').textContent='SIM';$('speed').textContent='0';
  applyRouteToMap();camera(true);updateStats();
- status(`${selection.provider} · ${km(selection.meters)} · ${Math.ceil(selection.seconds/60)} min · alternativa ${Number(e.target.value)+1}`);
-};
-$('route-online').onclick=()=>{try{calculate(coordsFromInput($('start-coord').value),coordsFromInput($('end-coord').value));}catch(e){status(e.message);}};
+ status(`${selection.provider} · ${km(selection.meters)} · ${Math.ceil(selection.seconds/60)} min · ruta ${index+1}`);
+},km);
+const fillPlaces=initPlaces(calculate);
+fillPlaces(initial);
 $('zoom').oninput=e=>{$('zoom-label').textContent=Number(e.target.value).toFixed(1);camera(true);};
 $('pitch').oninput=e=>{$('pitch-label').textContent=e.target.value+'°';camera(true);};
 $('sim-speed').oninput=e=>$('sim-speed-label').textContent=e.target.value+' km/h';
