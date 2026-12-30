@@ -49,7 +49,15 @@ try{
    map.resize();
    jumpToGPS();
  });
- map.on('error',e=>{$('map-status').textContent='Mapa: '+(e.error?.message??'revisar conexión');});
+ map.on('error',e=>{
+   const detail=e.error?.message??'revisar conexión y WebGL';
+   $('map-status').textContent='Mapa: '+String(detail).slice(0,100);
+   console.error('[car-los / mapa]',e.error??e);
+ });
+ map.on('webglcontextlost',()=>{$('map-status').textContent='WebGL no disponible. Revisa la aceleración gráfica del navegador.';});
+ setTimeout(()=>{
+   if(!mapReady) $('map-status').textContent='El mapa no ha cargado. Comprueba internet, WebGL y la consola (F12).';
+ },12000);
 }catch(e){$('map-status').textContent='Error: '+e.message;console.error(e);}
 
 function interpolate(a,b,t){return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];}
