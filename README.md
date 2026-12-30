@@ -1,4 +1,30 @@
-# car-los · Web/Wi-Fi 0.2
+# car-los · Web/Wi-Fi 0.3
+
+**2026-12-30 — Versión de preview:** ruta por calles OpenStreetMap con OSRM/Valhalla (sin cuentas ni claves). Se mantiene la misma web pública de Vercel.
+
+### Navegación visual V9
+- Cámara interpolada a ~30 Hz en el navegador (independiente de las capturas a 5 Hz hacia la TFT), con rotación por el ángulo más corto y anticipación suave de las curvas. El giro no debe saltar de un segmento a otro.
+- Red de calles resaltada en rojos oscuros y contorno negro; ruta rojo vivo diferenciada para bifurcaciones.
+- El mapa ocupa **todos los 240×240 px**. Las instrucciones usan una tarjeta flotante semitransparente arriba, sin ocultar el vehículo fijo.
+- Reparación crítica de la vista **16 colores**: antes, `renderHud(baseCtx)` ejecutaba `clearRect()` y **borraba el mapa capturado**. El nuevo HUD no borra el mapa; solo se limpia el canvas de superposición. La vista TFT utiliza la paleta de firmware y el mismo empaquetado 4bpp / PackBits.
+- OSRM solicita rutas **alternativas** cuando las proporciona y permite compararlas y seleccionarlas. Nunca se inventa una alternativa.
+
+### Tráfico y tiempo de llegada
+**No existe tráfico en directo integrado.** OSRM y Valhalla comunitarios estiman rutas y tiempos a partir de sus propios perfiles viales; no incorporan congestión en vivo como Google Routes. No prometemos rutas óptimas bajo atascos, cierres recientes ni llegada con precisión de Google. Se ofrece:
+- hora estimada de llegada de OSRM/Valhalla;
+- ajuste prudente mediante avance GPS observado durante una conducción real (no se finge en el simulador);
+- selección de alternativas devueltas por OSRM;
+- enlace externo gratuito al portal oficial [Servei Català de Trànsit](https://cit.transit.gencat.cat/) para consultar incidentes.
+Se han descartado API con registro, clave o potencial de cobro. Para optimización **automática** con congestión real queda por integrar una fuente pública fiable y georreferenciada sin login.
+
+### Verificación y límites
+- `npm run check` comprueba además `src/motion.js` y `src/hud.js`.
+- `npm test` incorpora regresiones de animación, HUD que no borra el mapa, 16 colores, tiempo adaptable y rutas alternativas.
+- Las pruebas de navegador y CI no sustituyen una prueba de la pantalla física; la continuidad con iPhone bloqueado sigue pendiente porque el navegador debe permanecer ejecutándose.
+- GitHub Actions se mantiene **solo manual**; despliegue web Vercel automático desde `main`.
+
+---
+
 
 Proyecto limpio: navegador web + ESP32 WROOM + TFT GC9A01 240×240, con puente GPS nativo mínimo en el iPhone. Diseño de navegación V9 oscuro, ruta roja y flecha en (120,154).
 

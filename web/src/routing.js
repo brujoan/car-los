@@ -81,7 +81,21 @@ export function fromOSRM(data,start,end){
   if(!r.geometry||r.geometry.type!=='LineString')throw Error('El servicio no devolvió una ruta de calles');
   const track=verifyRoute(r.geometry.coordinates,r.distance,start,end);
   const steps=r.legs?.flatMap(leg=>leg.steps||[])||[];
-  return {track,meters:r.distance,seconds:r.duration,maneuvers:osrmInstructions(steps,r.distance).map(m=>({...m,at:m.at*track.distance/r.distance})),provider:'OSRM / OpenStreetMap'};
+  const primary={track,meters:r.distance,seconds:r.duration,
+    maneuvers:osrmInstructions(steps,r.distance).map(m=>({...m,at:m.at*track.distance/r.distance})),
+    provider:'OSRM / OpenStreetMap'};
+  // OSRM alternatives are real separate road-network routes, never beelines.
+  if(data.routes.length>1){
+    primary.alternatives=data.routes.slice(1,4).flatMap(option=>{
+      try{
+        const alternate=fromOSRM({code:'Ok',routes:[option]},start,end);
+        // Reject duplicates and tiny deviations; they make confusing UI options.
+        const difference=Math.abs(alternate.track.distance-primary.track.distance);
+        return (difference<5 && alternate.track.points.length===primary.track.points.length)?[]:[alternate];
+      }catch{return [];}
+    });
+  }
+  return primary;
 }
 // Valhalla encodes its route with polyline6 (latitude first, precision 1e6).
 export function decodePolyline6(encoded){
@@ -149,7 +163,7 @@ export async function fetchRoadRoute(start,end,{signal,fetchImpl=fetch}={}){
     if(controller.signal.aborted)throw new DOMException('Cancelado','AbortError');
     lastRequestedAt=Date.now();
     const source=[start,end].map(p=>p.join(',')).join(';');
-    const url=`${OSRM}${source}?overview=full&geometries=geojson&steps=true&alternatives=false`;
+    const url=`${OSRM}${source}?overview=full&geometries=geojson&steps=true&alternatives=true`;
     try{
       const res=await fetchWithTimeout(fetchImpl,url,controller.signal);
       if(!res.ok)throw Error(`OSRM HTTP ${res.status}`);

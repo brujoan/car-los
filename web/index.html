@@ -17,7 +17,7 @@
 </header>
 <main>
 <section class="screen-col">
-  <div class="screen-head"><div><h2>Vista TFT</h2><p>240 × 240 px · ruta por calles reales</p></div><span class="tag">PREVIEW</span></div>
+  <div class="screen-head"><div><h2>Vista TFT</h2><p>240 × 240 px · mapa completo · HUD flotante</p></div><span class="tag">PREVIEW</span></div>
   <div class="round-frame"><div id="map"></div><canvas id="tft-preview" width="240" height="240" aria-label="Simulación de paleta de la TFT"></canvas><canvas id="hud-overlay" width="240" height="240" aria-label="HUD de navegación"></canvas><div class="car-arrow"><svg viewBox="0 0 42 46" aria-hidden="true"><path d="M21 1 36 39 21 29 6 39Z" fill="#ff282d" stroke="#050507" stroke-width="3" stroke-linejoin="round"/></svg></div><div class="mask"></div></div>
   <p id="nav-summary" class="nav-summary" aria-live="polite">Buscando ruta por calles...</p>
   <div class="metrics"><div><strong id="gps-source">SIM</strong><span>GPS</span></div><div><strong id="speed">0</strong><span>KM/H</span></div><div><strong id="frame-rate">0.0</strong><span>CAPTURAS Hz</span></div><div><strong id="acks">0</strong><span>ENVIADOS</span></div></div>
@@ -34,6 +34,14 @@
     <div class="inline"><input id="start-coord" placeholder="41.3745,2.1568" aria-label="Coordenadas origen"/><input id="end-coord" placeholder="41.3870,2.1701" aria-label="Coordenadas destino"/></div>
     <button id="route-online" class="wide">Calcular ruta real en coche</button>
     <small>OSRM y Valhalla (servicios públicos de demostración). No necesitan registro ni tarjeta; las rutas dependen de Internet y de la disponibilidad de estos servidores. Nunca dibujamos líneas rectas como sustituto.</small>
+  </div>
+  <div class="group"><h3>Rutas alternativas y tráfico</h3>
+    <label for="route-alternative">Recorrido por calles reales</label>
+    <select id="route-alternative" disabled><option>Calculando alternativas...</option></select>
+    <p id="alternatives-status" class="hint">Consultando alternativas...</p>
+    <p id="traffic-status" class="traffic-note">ETA calculada con OSRM, sin congestión en directo.</p>
+    <a class="traffic-link" href="https://cit.transit.gencat.cat/" target="_blank" rel="noopener noreferrer">Consulta las incidencias oficiales de Cataluña</a>
+    <small>Los servicios públicos sin clave no ofrecen tráfico de Google o TomTom. Durante una navegación con GPS, la llegada se reajusta a tu avance real; no afirmamos que haya tráfico en vivo.</small>
   </div>
   <div class="group"><h3>Ajustes V9</h3>
     <div class="field"><label>Zoom <strong id="zoom-label">17.0</strong></label><input id="zoom" type="range" min="14" max="19" step="0.1" value="17"/></div>
@@ -52,6 +60,6 @@
   </div>
 </section>
 </main>
-<footer><span>car-los · V9 0.2 · Cartografía y rutas abiertas</span><span id="info" aria-live="polite">Preparando mapa…</span></footer>
+<footer><span>car-los · V9 0.3 · Seguimiento fluido · TFT 16 colores</span><span id="info" aria-live="polite">Preparando mapa…</span></footer>
 </body>
 </html>

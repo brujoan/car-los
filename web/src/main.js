@@ -1,15 +1,19 @@
 import {ESPLink} from './transport.js';
 import {rgbaTo4bpp,PALETTE} from './protocol.js';
+import {CameraFollower,routeLookaheadBearing,AdaptiveETA,shortestTurn} from './motion.js';
+import {drawNavigationHUD} from './hud.js';
 import {ROUTE_PRESETS,fetchRoadRoute,coordsFromInput,atDistance,projectOntoTrack,nextManeuver,metersBetween,bearingBetween} from './routing.js';
 
 const $=id=>document.getElementById(id);
 const SIZE=240;
 const initial=ROUTE_PRESETS.barcelona;
-let route=null,selectedEndpoints={start:initial.start,end:initial.end};
+let route=null,routeOptions=[],selectedEndpoints={start:initial.start,end:initial.end};
 let gps=[...initial.start],bearing=0,progress=0,running=false,source='SIM';
 let mapReady=false,webWatch=null,lastTick=performance.now(),lastDraw=0,lastCamera=0;
 let redraws=0,measureAt=performance.now(),lastReroute=0,offRouteCount=0;
 let routeRequest=0,remoteGPS=null;
+const follower=new CameraFollower({position:gps,bearing});
+const adaptiveETA=new AdaptiveETA();
 const baseCanvas=document.createElement('canvas');baseCanvas.width=SIZE;baseCanvas.height=SIZE;
 const baseCtx=baseCanvas.getContext('2d',{willReadFrequently:true});
 const overlayCtx=$('hud-overlay').getContext('2d');
@@ -30,20 +34,21 @@ let map=null;
 // One subtle layer of red-tinted road casing recreates the old V9 night look,
 // without replacing the real OSM street network or hiding its labels.
 function tintStreetNetwork(){
-  if(typeof map.getStyle!=='function')return;
-  try{
-    const layers=map.getStyle()?.layers||[];
-    const roads=layers.find(l=>l.type==='line'&&l['source-layer']==='transportation'&&l.source);
-    if(!roads)return;
-    const before=layers.find(l=>l.type==='symbol')?.id;
-    map.addLayer({id:'carlos-v9-streets',type:'line',source:roads.source,'source-layer':'transportation',
-      filter:['match',['get','class'],['motorway','trunk','primary','secondary','tertiary','minor','residential','service'],true,false],
-      layout:{'line-join':'round','line-cap':'round'},
-      paint:{'line-color':['match',['get','class'],['motorway','trunk','primary'],'#bc5962',
-        ['secondary','tertiary'],'#86363d','#51282e'],
-        'line-width':['interpolate',['linear'],['zoom'],13,0.5,16,2,18,3.3,20,5.3],
-        'line-opacity':0.80}},before);
-  }catch(e){console.warn('V9 tint fallback: original map style retained',e);}
+ const layers=map.getStyle()?.layers||[];
+ const roads=layers.find(l=>l.type==='line'&&l['source-layer']==='transportation'&&l.source);
+ if(!roads){console.warn('Missing transportation layer');return;}
+ const before=layers.find(l=>l.type==='symbol')?.id;
+ const filter=['match',['get','class'],['motorway','trunk','primary','secondary','tertiary','minor','residential','service','unclassified'],true,false];
+ try{
+   map.addLayer({id:'carlos-street-border',type:'line',source:roads.source,'source-layer':'transportation',filter,
+     layout:{'line-join':'round','line-cap':'round'},paint:{
+       'line-color':'#140a0d','line-width':['interpolate',['linear'],['zoom'],13,2,16,5.5,18,8,20,11],'line-opacity':1}},before);
+   map.addLayer({id:'carlos-street-red',type:'line',source:roads.source,'source-layer':'transportation',filter,
+     layout:{'line-join':'round','line-cap':'round'},paint:{
+       'line-color':['match',['get','class'],['motorway','trunk','primary'],'#bc5360',
+         ['secondary','tertiary'],'#ac4c57',['minor','residential'],'#98434e','#75343e'],
+       'line-width':['interpolate',['linear'],['zoom'],13,0.9,16,2.7,17,3.8,19,6],'line-opacity':1}},before);
+ }catch(e){console.warn('Street highlight unavailable',e);}
 }
 try{
  if(!window.maplibregl)throw Error('MapLibre no cargó. Comprueba internet o el bloqueador de scripts.');
@@ -87,36 +92,41 @@ function applyRouteToMap(){
 }
 function camera(force=false){
  if(!mapReady)return;
- const now=performance.now();
- if(!force&&now-lastCamera<100)return;
+ const now=performance.now(),dt=Math.max(0.001,(now-lastCamera)/1000);
+ if(!force&&now-lastCamera<30)return;
  lastCamera=now;
- const zoom=Number($('zoom').value),pitch=Number($('pitch').value);
- // The tilt plus viewport padding puts the car near the lower half of the 240px panel.
- map.jumpTo({center:gps,zoom,pitch,bearing,padding:{top:66,right:0,bottom:0,left:0}});
+ if(force)follower.reset(gps,bearing);
+ else{
+   follower.target(gps,bearing);
+   if(metersBetween(follower.position,follower.targetPosition)<0.02
+      &&Math.abs(shortestTurn(follower.bearing,follower.targetBearing))<0.08)return;
+ }
+ const pose=force?{position:gps,bearing}:follower.step(dt);
+ map.jumpTo({center:pose.position,zoom:Number($('zoom').value),pitch:Number($('pitch').value),
+   bearing:pose.bearing,padding:{top:66,right:0,bottom:0,left:0}});
 }
-function renderHud(ctx){
- ctx.save();ctx.clearRect(0,0,SIZE,SIZE);
- ctx.fillStyle='#030305';ctx.fillRect(0,0,240,67);
- const next=nextManeuver(route,progress),arrived=route&&progress>=route.track.distance-3;
- const label=!route?'Calculando calles...':arrived?'Llegada al destino':next.text;
- const dist=!route?'--':km(next.distance);
- const dir=next.turn?.modifier||'';
- const icon=arrived?'●':dir.includes('left')?'↰':dir.includes('right')?'↱':next.turn?.type==='roundabout'?'⟳':'↑';
- ctx.fillStyle='#ff3039';ctx.font='bold 30px Arial,sans-serif';ctx.fillText(icon,8,35);
- ctx.font='bold 24px system-ui,Arial,sans-serif';ctx.fillText(dist,58,33);
- ctx.fillStyle='#f6b1b5';ctx.font='bold 11px system-ui,Arial,sans-serif';
- const line=label.length>36?label.slice(0,35)+'…':label;
- ctx.fillText(line,10,53,218);
- ctx.fillStyle='#ac9b9f';ctx.font='7px Arial,sans-serif';ctx.fillText('© OpenStreetMap contributors',7,235);
- ctx.restore();
+function renderHud(ctx,overlay=false){
+ // Never clear map pixels in 16-color captures; only clear separate overlay.
+ if(overlay)ctx.clearRect(0,0,SIZE,SIZE);
+ const next=nextManeuver(route,progress),arrived=!!route&&progress>=route.track.distance-3;
+ drawNavigationHUD(ctx,{distance:next.distance,text:!route?'Calculando calles...':
+   arrived?'Llegada al destino':next.text,turn:next.turn,arrived,available:!!route});
 }
 function updateStats(){
  const distance=route?.track.distance||0;
  $('progress').value=distance?String(Math.round(progress/distance*1000)):'0';
- if(route){const eta=Math.round(route.seconds/60),remaining=route.track.distance-progress;
-   $('nav-summary').textContent=`${route.provider} · ${km(remaining)} restantes · ${Math.max(1,Math.round((remaining/route.track.distance)*eta))} min estimados`;
+ if(route){
+   const remaining=Math.max(0,distance-progress);
+   const est=adaptiveETA.calculate(route,progress);
+   const minutes=Math.max(0,Math.ceil((est?.seconds||0)/60));
+   const arrival=new Date(Date.now()+(est?.seconds||0)*1000)
+      .toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+   $('nav-summary').textContent=`${km(remaining)} · ${minutes} min · Llegada ${arrival} · ${est?.mode==='observed'?'ETA ajustada al ritmo':'ETA sin tráfico en directo'}`;
+   if($('traffic-status')) $('traffic-status').textContent=est?.mode==='observed'
+     ?'Estimación ajustada por el avance GPS, no por una API de congestión.'
+     :'OSRM no incorpora tráfico en vivo. La estimación se ajustará a tu ritmo cuando estés circulando.';
  }
- renderHud(overlayCtx);
+ renderHud(overlayCtx,true);
 }
 async function calculate(start,end,{origin='manual'}={}){
  const id=++routeRequest;
@@ -133,13 +143,28 @@ async function calculate(start,end,{origin='manual'}={}){
    const result=await fetchRoadRoute(start,end);
    if(id!==routeRequest)return;
    route=result;
+   routeOptions=[result,...(result.alternatives||[])];
+   const altSelect=$('route-alternative');
+   if(altSelect){
+     altSelect.replaceChildren(...routeOptions.map((option,i)=>{
+       const el=document.createElement('option');el.value=String(i);
+       el.textContent=`${i===0?'Recomendada':'Alternativa '+i} · ${km(option.meters)} · ${Math.ceil(option.seconds/60)} min`;
+       return el;
+     }));
+     altSelect.disabled=routeOptions.length<2;
+   }
+   if($('alternatives-status'))$('alternatives-status').textContent=routeOptions.length>1
+     ?`${routeOptions.length} rutas por calles disponibles · sin congestión en directo`
+     :'Este servicio solo devuelve una ruta para el trayecto';
+   adaptiveETA.reset();
    selectedEndpoints={start,end};
    progress=0;
    if(origin!=='reroute'){
      gps=[...result.track.points[0]];
      source='SIM';$('gps-source').textContent='SIM';$('speed').textContent='0';
    }
-   bearing=atDistance(result.track,0).bearing;
+   bearing=routeLookaheadBearing(result.track,0);
+   if(origin!=='reroute')follower.reset(gps,bearing);
    applyRouteToMap();updateStats();camera(true);
    $('play').disabled=false;
    title(mapReady?'Mapa y ruta real disponibles':'Ruta lista · cargando mapa');
@@ -149,13 +174,13 @@ async function calculate(start,end,{origin='manual'}={}){
    status('Ruta NO disponible: '+e.message);
    $('nav-summary').textContent='No hay ruta válida; no se trazará ninguna línea recta.';
    console.error('car-los routing',e);
- }finally{if(id===routeRequest){$('route-online').disabled=false;$('load-route').disabled=false;renderHud(overlayCtx);}}
+ }finally{if(id===routeRequest){$('route-online').disabled=false;$('load-route').disabled=false;renderHud(overlayCtx,true);}}
 }
 function setSimulationPosition(meters){
  if(!route)return;
  progress=Math.max(0,Math.min(meters,route.track.distance));
  const pos=atDistance(route.track,progress);
- gps=pos.position;bearing=pos.bearing;
+ gps=pos.position;bearing=routeLookaheadBearing(route.track,progress,14);
  if(progress>=route.track.distance-1){running=false;$('speed').textContent='0';}
  camera();updateStats();
 }
@@ -170,6 +195,7 @@ function usePosition(point,orientation,speed,origin,accuracy){
    progress=Math.max(progress-5,match.distance);
    bearing=Number.isFinite(orientation)&&speed>4?orientation:match.bearing;
    offRouteCount=0;
+   adaptiveETA.add({at:Date.now(),speedKmh:speed,progressMeters:progress});
    updateStats();camera();
  }else{
    gps=point;if(Number.isFinite(orientation))bearing=orientation;
@@ -210,14 +236,23 @@ function tick(now){
    setSimulationPosition(progress+elapsed*Number($('sim-speed').value)/3.6);
    if(running)$('speed').textContent=$('sim-speed').value;
  }
+ camera(); // Smoothly approach latest GPS even between GPS events.
  requestAnimationFrame(tick);
 }
 $('play').disabled=true;
 $('play').onclick=()=>{if(!route)return;source='SIM';$('gps-source').textContent='SIM';running=true;};
 $('pause').onclick=()=>{running=false;};
-$('reset').onclick=()=>{running=false;source='SIM';$('gps-source').textContent='SIM';setSimulationPosition(0);$('speed').textContent='0';};
-$('progress').oninput=e=>{running=false;source='SIM';$('gps-source').textContent='SIM';setSimulationPosition((route?.track.distance||0)*Number(e.target.value)/1000);};
+$('reset').onclick=()=>{running=false;adaptiveETA.reset();source='SIM';$('gps-source').textContent='SIM';setSimulationPosition(0);$('speed').textContent='0';};
+$('progress').oninput=e=>{running=false;adaptiveETA.reset();source='SIM';$('gps-source').textContent='SIM';setSimulationPosition((route?.track.distance||0)*Number(e.target.value)/1000);};
 $('load-route').onclick=()=>{const p=ROUTE_PRESETS[$('route-preset').value]||ROUTE_PRESETS.barcelona;calculate(p.start,p.end);};
+$('route-alternative').onchange=e=>{
+ const selection=routeOptions[Number(e.target.value)];if(!selection)return;
+ route=selection;progress=0;running=false;adaptiveETA.reset();source='SIM';
+ gps=[...route.track.points[0]];bearing=routeLookaheadBearing(route.track,0);
+ follower.reset(gps,bearing);$('gps-source').textContent='SIM';$('speed').textContent='0';
+ applyRouteToMap();camera(true);updateStats();
+ status(`${selection.provider} · ${km(selection.meters)} · ${Math.ceil(selection.seconds/60)} min · alternativa ${Number(e.target.value)+1}`);
+};
 $('route-online').onclick=()=>{try{calculate(coordsFromInput($('start-coord').value),coordsFromInput($('end-coord').value));}catch(e){status(e.message);}};
 $('zoom').oninput=e=>{$('zoom-label').textContent=Number(e.target.value).toFixed(1);camera(true);};
 $('pitch').oninput=e=>{$('pitch-label').textContent=e.target.value+'°';camera(true);};
@@ -233,6 +268,6 @@ $('use-gps').onclick=()=>{
 };
 $('use-simulator').onclick=()=>{if(webWatch!==null){navigator.geolocation.clearWatch(webWatch);webWatch=null;}running=false;source='SIM';$('gps-source').textContent='SIM';setSimulationPosition(progress);};
 $('device-ip').value=location.hostname.includes('localhost')?'192.168.1.50':location.protocol==='http:'?location.hostname:'';
-renderHud(overlayCtx);
+renderHud(overlayCtx,true);
 calculate(initial.start,initial.end);
 requestAnimationFrame(tick);requestAnimationFrame(capture);
