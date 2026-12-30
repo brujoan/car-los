@@ -1,3 +1,4 @@
+import {gasPlan} from './gas.js';
 import {initOverview,initPlaces} from './planner.js';
 import {ESPLink} from './transport.js';
 import {rgbaTo4bpp,PALETTE} from './protocol.js';
@@ -12,7 +13,7 @@ const initial=ROUTE_PRESETS.cross;
 let route=null,routeOptions=[],selectedEndpoints={start:initial.start,end:initial.end};
 let gps=[...initial.start],bearing=0,progress=0,running=false,source='SIM';
 let mapReady=false,webWatch=null,lastTick=performance.now(),lastDraw=0,lastCamera=0;
-let redraws=0,measureAt=performance.now(),lastReroute=0,offRouteCount=0;
+let lastConfirmed=0,redraws=0,measureAt=performance.now(),lastReroute=0,offRouteCount=0;
 let routeRequest=0,remoteGPS=null,officialTraffic=null,lastTrafficCheck=0;
 const follower=new CameraFollower({position:gps,bearing});
 const adaptiveETA=new AdaptiveETA();
@@ -127,7 +128,7 @@ function renderHud(ctx,overlay=false){
  // Never clear map pixels in 16-color captures; only clear separate overlay.
  if(overlay)ctx.clearRect(0,0,SIZE,SIZE);
  const next=nextManeuver(route,progress),arrived=!!route&&progress>=route.track.distance-3;
- drawNavigationHUD(ctx,{distance:next.distance,text:!route?'Calculando calles...':
+ drawNavigationHUD(ctx,{distance:next.distance,text:!route?($('play').disabled&&!$('route-online').disabled?'Sin ruta':'Calculando calles...'):
    arrived?'Llegada al destino':next.text,turn:next.turn,arrived,available:!!route});
 }
 function updateStats(){
@@ -149,7 +150,14 @@ function updateStats(){
  renderHud(overlayCtx,true);
 }
 async function calculate(start,end,{origin='manual'}={}){
- const id=++routeRequest;
+ const id=++routeRequest,gas=$('gas').checked,live=$('live-route').checked;
+ selectedEndpoints={start,end};
+ $('gas').disabled=true;
+ $('gas-note').hidden=!gas;
+ $('gas-note').textContent=gas?'Comprobando los marcadores de My Maps…':'';
+ $('eta-status').textContent='';
+ tftCtx.clearRect(0,0,SIZE,SIZE);
+ overlayCtx.clearRect(0,0,SIZE,SIZE);
  routeOptions=[];showOverview([]);
  $('alternatives-status').textContent='Consultando alternativas…';
  running=false;
@@ -162,8 +170,10 @@ async function calculate(start,end,{origin='manual'}={}){
  status('Consultando servicio de rutas...');
  applyRouteToMap();
  try{
-   const result=await planRoute(start,end,$('live-route').checked);
+   const plan=()=>planRoute(start,end,live);
+   const result=gas?await gasPlan(start,end,plan,avoid=>planRoute(start,end,live,avoid),()=>id===routeRequest):await plan();
    if(id!==routeRequest)return;
+   if(gas)$('gas-note').textContent='Gas · '+result.checkedMarkers+' marcadores comprobados · Radio de 20 m. Cámaras ZBE 2024. No verifica el permiso de circulación en la ZBE.';
    route=result;
    routeOptions=[result,...(result.alternatives||[])];
    showOverview(routeOptions);
@@ -184,12 +194,13 @@ async function calculate(start,end,{origin='manual'}={}){
    title(mapReady?'Mapa y ruta real disponibles':'Ruta lista · cargando mapa');
    status(`${result.provider} · ${km(result.meters)} · ${Math.ceil(result.seconds/60)} min · ${result.track.points.length} puntos de calle`);
  }catch(e){if(id!==routeRequest)return;
+   if(gas)$('gas-note').textContent='Gas · Sin recorrido verificado.';
    $('alternatives-status').textContent=e.message;
    // Fail closed: never show beeline paths through buildings.
    status('Ruta NO disponible: '+e.message);
    $('nav-summary').textContent='No hay ruta válida; no se trazará ninguna línea recta.';
    console.error('car-los routing',e);
- }finally{if(id===routeRequest){$('route-online').disabled=false;$('load-route').disabled=false;renderHud(overlayCtx,true);}}
+ }finally{if(id===routeRequest){$('gas').disabled=false;$('route-online').disabled=false;$('load-route').disabled=false;renderHud(overlayCtx,true);}}
 }
 function setSimulationPosition(meters){
  if(!route)return;
@@ -224,8 +235,12 @@ function usePosition(point,orientation,speed,origin,accuracy){
  }
 }
 function capture(timestamp){
- if(mapReady&&route&&timestamp-lastDraw>=1000/Number($('send-fps').value)){
-   lastDraw=timestamp;redraws++;
+ const period=1000/Number($('send-fps').value);
+ const sending=$('send-enabled').checked&&link.ready;
+ const preview=$('preview-paletted').checked;
+ if(mapReady&&route&&timestamp-lastDraw>=period-.1&&(preview||!sending||!link.pending)){
+   lastDraw=timestamp-lastDraw>=2*period?timestamp:lastDraw+period;
+   redraws++;
    try{
      baseCtx.clearRect(0,0,SIZE,SIZE);
      // Crop the overscan in physical pixels, keeping the arrow and HUD at 1:1.
@@ -234,17 +249,21 @@ function capture(timestamp){
      baseCtx.drawImage(canvas,(canvas.width-w)/2,(canvas.height-h)/2,w,h,0,0,SIZE,SIZE);
      renderHud(baseCtx);
      const packed=rgbaTo4bpp(baseCtx.getImageData(0,0,SIZE,SIZE).data);
+     if(preview){
      const img=tftImage.data;
      for(let i=0;i<SIZE*SIZE;i++){
        const value=packed[i>>1],color=PALETTE[(i&1)?value&15:value>>4];
        const j=i*4;img[j]=color[0];img[j+1]=color[1];img[j+2]=color[2];img[j+3]=255;
      }
      tftCtx.putImageData(tftImage,0,0);
-     if($('send-enabled').checked)link.send4bpp(packed);
+     }
+     if(sending)link.send4bpp(packed);
    }catch(e){title('Captura: '+e.message);console.error(e);}
  }
  link.tick();
  if(timestamp-measureAt>1500){$('frame-rate').textContent=(redraws*1000/(timestamp-measureAt)).toFixed(1);
+   $('ack-rate').textContent=sending?((link.confirmed-lastConfirmed)*1000/(timestamp-measureAt)).toFixed(1):'—';
+   lastConfirmed=link.confirmed;
    $('acks').textContent=String(link.sent);measureAt=timestamp;redraws=0;}
  requestAnimationFrame(capture);
 }
@@ -257,7 +276,7 @@ function tick(now){
  camera(); // Smoothly approach latest GPS even between GPS events.
  if(now-lastTrafficCheck>15000){
    lastTrafficCheck=now;
-   // Official WMS is cached and refreshed sparingly, never at the 5Hz frame rate.
+   // Official WMS is cached and refreshed sparingly, never at the capture rate.
    officialTraffic?.refresh(gps);
  }
  requestAnimationFrame(tick);
@@ -278,6 +297,10 @@ const showOverview=initOverview(index=>{
 },km);
 const fillPlaces=initPlaces(calculate);
 fillPlaces(initial);
+$('gas').onchange=()=>{
+ const moving=source!=='SIM'||progress>0;
+ calculate(moving?gps:selectedEndpoints.start,selectedEndpoints.end,{origin:moving?'reroute':'manual'});
+};
 $('zoom').oninput=e=>{$('zoom-label').textContent=Number(e.target.value).toFixed(1);camera(true);};
 $('pitch').oninput=e=>{$('pitch-label').textContent=e.target.value+'°';camera(true);};
 $('sim-speed').oninput=e=>$('sim-speed-label').textContent=e.target.value+' km/h';
@@ -299,3 +322,4 @@ $('device-ip').value=location.hostname.includes('localhost')?'192.168.1.50':loca
 renderHud(overlayCtx,true);
 calculate(initial.start,initial.end);
 requestAnimationFrame(tick);requestAnimationFrame(capture);
+

@@ -1,12 +1,12 @@
 {
   "name": "car-los-web",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "python3 -m http.server 5173",
     "test": "node --test ../tests/*.test.mjs",
-    "check": "node --check src/planner.js && node --check api/route.js && node --check api/places.js && node --check src/main.js && node --check src/traffic.js && node --check api/traffic.js && node --check src/routing.js && node --check src/motion.js && node --check src/hud.js && node --check src/protocol.js && node --check src/transport.js",
+    "check": "node --check src/gas.js && node --check api/gas.js && node --check lib/local.js && node --check src/planner.js && node --check api/route.js && node --check api/places.js && node --check src/main.js && node --check src/traffic.js && node --check api/traffic.js && node --check src/routing.js && node --check src/motion.js && node --check src/hud.js && node --check src/protocol.js && node --check src/transport.js",
     "test:live": "node ../tests/live_route_check.mjs"
   }
 }

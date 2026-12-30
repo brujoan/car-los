@@ -30,6 +30,8 @@
   <div class="tabhead"><h2>Control de navegación</h2><span class="tag">SIMULADOR</span></div>
   <div class="group"><h3>Rutas de prueba reales</h3>
     <label class="check traffic-toggle"><input type="checkbox" id="live-route"/> Usar tráfico de TomTom al calcular</label>
+    <label class="check traffic-toggle"><input type="checkbox" id="gas"/><strong>gas</strong> · Evitar marcadores a 20 m</label>
+    <small id="gas-note" aria-live="polite" hidden></small>
     <div class="inline"><select id="route-preset"><option value="cross">Sants → Sagrada Família</option><option value="barcelona">Poble-sec → Pl. Catalunya</option><option value="coast">Barceloneta → Port Olímpic</option><option value="sants">Plaça Espanya → Sants</option><option value="eixample">Sagrada Família → Arc de Triomf</option></select><button id="load-route">Calcular</button></div>
     <label for="start-place">Origen</label>
     <div class="place"><input type="search" autocomplete="off" id="start-place" placeholder="Dirección, ciudad o lugar" maxlength="160"/>
@@ -39,7 +41,7 @@
       <div id="end-results" aria-live="polite"></div></div>
     <button id="route-online" class="wide primary">Calcular ruta en coche</button>
     <small>Búsqueda con Photon · © OpenStreetMap</small>
-    <small>Con la opción activa, se envían origen y destino a TomTom. Si falla, se usa OSRM o Valhalla sin tráfico en directo.</small>
+    <small>TomTom recibe origen y destino al activar tráfico o si gas necesita calcular desvíos. Si falla, se usa OSRM o Valhalla sin tráfico en directo.</small>
   </div>
   <div class="group"><h3>Rutas alternativas y tráfico</h3>
     <div id="comparison" hidden>
@@ -63,7 +65,8 @@
     <small>Para transmitir a la pantalla abre <b>http://IP-DE-TU-ESP32/app</b> en el mismo Wi-Fi. Desde una URL HTTPS pública el navegador bloquea WebSocket local inseguro.</small>
     <div class="inline"><input id="device-ip" placeholder="192.168.1.50" aria-label="IP del ESP32"/><input id="device-token" type="password" placeholder="PIN Wi-Fi" aria-label="PIN del dispositivo"/></div>
     <div class="inline"><button id="connect" class="primary">Conectar</button><button id="disconnect">Desconectar</button></div>
-    <div class="field"><label>Captura y envío <strong id="send-fps-label">5 Hz</strong></label><input id="send-fps" type="range" min="1" max="10" step="1" value="5"/></div>
+    <div class="field"><label>Captura y envío <strong id="send-fps-label">15 Hz</strong></label><input id="send-fps" type="range" min="1" max="15" step="1" value="15"/></div>
+    <small>ESP32 · <strong id="ack-rate">—</strong> Hz confirmados por Wi-Fi. El firmware dibuja hasta 15 FPS.</small>
     <label class="check"><input type="checkbox" id="send-enabled" checked/> Transmisión activa</label>
   </div>
   <div class="group"><h3>GPS externo</h3><p class="hint">El puente iOS permite transmitir GPS al ESP32. El renderizado web solo sigue activo mientras el navegador ejecuta la página; la pantalla bloqueada necesita un renderizador independiente.</p>
@@ -71,6 +74,7 @@
   </div>
 </section>
 </main>
-<footer><span>car-los · V9 0.6 · Seguimiento fluido · TFT 16 colores</span><span id="info" aria-live="polite">Preparando mapa…</span></footer>
+<footer><span>car-los · V9 0.7 · Seguimiento fluido · TFT 16 colores</span><span id="info" aria-live="polite">Preparando mapa…</span></footer>
 </body>
 </html>
+

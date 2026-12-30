@@ -220,19 +220,27 @@ export function fromTomTom(routes,start,end){
   options.sort((a,b)=>a.seconds-b.seconds);
   return {...options[0],alternatives:options.slice(1)};
 }
-export async function planRoute(start,end,live){
-  if(!live||metersBetween(start,end)<15)return fetchRoadRoute(start,end);
+export async function planRoute(start,end,live,avoid=[]){
+  if((!live&&!avoid.length)||metersBetween(start,end)<15)return fetchRoadRoute(start,end);
   let reason='TomTom no disponible';
   try{
-    const reply=await fetch('/api/route',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({start,end}),signal:AbortSignal.timeout(10000)});
+    const reply=await fetch(new URL('/api/route',import.meta.url),{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({start,end,live,avoid}),signal:AbortSignal.timeout(10000)});
     const data=await reply.json().catch(()=>({}));
-    if(reply.ok)return fromTomTom(data.routes,start,end);
+    if(reply.ok){
+      const result=fromTomTom(data.routes,start,end);
+      if(!live)for(const r of [result,...result.alternatives]){
+        r.live=false;r.delay=null;r.jams=[];
+      }
+      return result;
+    }
     if(data.error==='missing_key')reason='Falta configurar la clave de TomTom';
     if(data.error==='access')reason='TomTom rechazó la clave o el acceso a Routing';
     if(reply.status===429)reason='Límite de consultas de TomTom';
   }catch{}
+  if(avoid.length)throw Error('Gas · No se pudo obtener un desvío verificado. '+reason);
   const result=await fetchRoadRoute(start,end);
   result.fallback=reason;
   return result;
 }
+

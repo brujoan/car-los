@@ -1,4 +1,7 @@
+import {local} from '../lib/local.js';
 export default async function places(req,res){
+  const esp=local(req,res);
+  if(esp&&req.method==='OPTIONS')return res.status(204).end();
   if(req.method!=='GET')return res.status(405).end();
   const q=typeof req.query.q==='string'?req.query.q.trim():'';
   if(q.length<3||q.length>160)return res.status(400).end();

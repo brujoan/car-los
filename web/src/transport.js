@@ -5,7 +5,7 @@ import {SIZE,rgbaTo4bpp,packBits,beginPacket,chunkPacket,commitPacket,parseAck} 
 export class ESPLink {
   constructor(onStatus=()=>{},onGPS=()=>{}) {
     this.ws=null;this.onStatus=onStatus;this.onGPS=onGPS;
-    this.pending=null;this.sequence=0;this.lastAck=0;this.sent=0;this.authenticated=false;
+    this.pending=null;this.sequence=0;this.lastAck=0;this.sent=0;this.confirmed=0;this.authenticated=false;
   }
   connect(host,token){
     if(this.ws)this.disconnect();
@@ -32,7 +32,7 @@ export class ESPLink {
     const ack=parseAck(data);
     if(ack && this.pending?.id===ack.id){
       this.pending=null;
-      if(ack.ok){this.lastAck=performance.now();this.onStatus('ESP32 · fotograma confirmado');}
+      if(ack.ok){this.confirmed++;this.lastAck=performance.now();this.onStatus('ESP32 · fotograma confirmado');}
       else this.onStatus('ESP32 rechazó fotograma');
     }
   }

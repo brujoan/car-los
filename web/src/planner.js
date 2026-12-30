@@ -22,7 +22,7 @@ function placeField(key){
     list.textContent='Buscando…';
     try{
       const params=new URLSearchParams({q});
-      const res=await fetch('/api/places?'+params,{signal});
+      const res=await fetch(new URL('/api/places?'+params,import.meta.url),{signal});
       if(!res.ok)throw Error();
       const {features}=await res.json();
       if(signal.aborted)return;
