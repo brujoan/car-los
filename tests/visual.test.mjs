@@ -65,21 +65,30 @@ test('OSRM alternative retains real vertices and is not a fabricated straight li
  assert.equal(result.alternatives.length,1);assert.ok(result.alternatives[0].track.points.length>2);
 });
 
-test('less intrusive HUD stays inside round TFT visible area and leaves map untouched',()=>{
+test('HUD leaves the complete map visible while preserving large readable text',()=>{
  const ops=[];
  const ctx=new Proxy({}, {get(obj,key){if(key in obj)return obj[key];return (...args)=>ops.push([key,...args]);},
   set(obj,key,val){obj[key]=val;return true;}});
  drawNavigationHUD(ctx,{distance:170,text:'Gira a la izquierda · Carrer de Calàbria',
    turn:{type:'turn',modifier:'left'}});
- const panel=ops.find(op=>op[0]==='roundRect');
- assert.deepEqual(panel.slice(1,5),[43,31,154,52]);
- assert.ok(panel[3]*panel[4]<172*68*0.7,'HUD area shrinks by >30%');
- assert.ok(ops.filter(op=>op[0]==='fillText').length>=3);
- assert.ok(!ops.some(op=>op[0]==='clearRect'||op[0]==='fillRect'));
+ assert.ok(!ops.some(op=>['roundRect','fillRect','fill','clearRect'].includes(op[0])), 'no opaque HUD block');
+ const txt=ops.filter(op=>op[0]==='fillText');
+ assert.deepEqual(txt.map(x=>x[1]),['170 m','Gira a la izquierda','Carrer de Calàbria']);
+ assert.equal(txt.length,3);
+ assert.equal(ops.filter(op=>op[0]==='strokeText').length,3,'halo ensures 240px contrast');
+});
+test('road tint layer stacks above basemap roads and below road labels',()=>{
+ const before=layers=>layers.find(l=>l.id==='highway_name_other')?.id
+  ||layers.find(l=>l.type==='symbol'&&l['source-layer']==='transportation_name')?.id;
+ const layers=[{id:'road_pier',type:'line'},{id:'early_symbol',type:'symbol'},
+  {id:'highway_secondary',type:'line'},{id:'building',type:'fill-extrusion'},
+  {id:'highway_name_other',type:'symbol','source-layer':'transportation_name'}];
+ assert.equal(before(layers),'highway_name_other');
+ assert.ok(layers.findIndex(l=>l.id==='highway_secondary')<layers.findIndex(l=>l.id===before(layers)));
 });
 test('road highlight colors remain distinct from route in the real 16-color TFT palette',()=>{
  const color=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
- const indices=['#d56a73','#b44755','#a13a47','#9c3842','#ff2734']
+ const indices=['#cf6873','#b8515c','#ad4a54','#9a3743','#ff2734']
    .map(hex=>nearestColor(...color(hex)));
  assert.deepEqual(indices,[9,7,7,6,8]);
  assert.ok(indices[3]!==indices[4], 'service streets differ from active navigation route');

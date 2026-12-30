@@ -1,21 +1,26 @@
-// Draw HUD on transparent browser overlay OR on the captured map.
-// IMPORTANT: this function does not clearRect(), so the captured map survives.
-function roundedBox(ctx,x,y,w,h,r){
- if(typeof ctx.roundRect==='function'){ctx.beginPath();ctx.roundRect(x,y,w,h,r);return;}
- ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);
- ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
- ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);
- ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();
-}
+// Render the same transparent HUD in web preview and 4bpp ESP32 captures.
+// This module NEVER paints a background rectangle over the map.
 export function compactDistance(m){
  if(!Number.isFinite(m))return '—';
  if(m>=1000)return (m/1000).toFixed(1)+' km';
  if(m>=100)return Math.round(m/10)*10+' m';
  return Math.max(0,Math.round(m/5)*5)+' m';
 }
+// Black halos preserve the original large text at 240px without an opaque HUD panel.
+function legibleText(ctx,text,x,y,maxWidth,font,fill,outline=4){
+ ctx.save();
+ ctx.font=font;ctx.textBaseline='alphabetic';ctx.textAlign='left';
+ ctx.lineJoin='round';ctx.lineWidth=outline;
+ ctx.strokeStyle='rgba(0,0,0,0.98)';
+ ctx.shadowColor='rgba(0,0,0,0.9)';ctx.shadowBlur=5;
+ ctx.strokeText(text,x,y,maxWidth);
+ ctx.shadowBlur=0;ctx.fillStyle=fill;ctx.fillText(text,x,y,maxWidth);
+ ctx.restore();
+}
 function arrow(ctx,turn,arrived){
- ctx.save();ctx.translate(61,60);
+ ctx.save();ctx.translate(56,60);
  ctx.strokeStyle='#ff3039';ctx.lineWidth=5;ctx.lineCap='round';ctx.lineJoin='round';
+ ctx.shadowColor='rgba(0,0,0,0.98)';ctx.shadowBlur=5;
  const mod=(turn?.modifier||'').toLowerCase();
  if(arrived){ctx.beginPath();ctx.arc(0,0,9,0,Math.PI*2);ctx.stroke();}
  else{
@@ -34,21 +39,16 @@ function arrow(ctx,turn,arrived){
 }
 export function drawNavigationHUD(ctx,{distance,text,turn,arrived=false,available=true}={}){
  ctx.save();
- // Map occupies the full circle; floating panel does not overlap vehicle y=154.
- // Smaller, less opaque floating HUD: the street network remains visible behind it.
- roundedBox(ctx,43,31,154,52,13);
- ctx.fillStyle='rgba(5,6,9,0.78)';ctx.fill();
- ctx.lineWidth=1;ctx.strokeStyle='rgba(146,105,109,0.38)';ctx.stroke();
+ // Map remains completely visible. Only the glyphs have contrast halos.
  arrow(ctx,turn,arrived);
- ctx.fillStyle='#f6f2f2';ctx.textBaseline='alphabetic';
- ctx.font='bold 20px system-ui,Arial,sans-serif';
- ctx.fillText(available?compactDistance(distance):'—',85,54,104);
- ctx.fillStyle='#ffc2c6';ctx.font='bold 9.5px system-ui,Arial,sans-serif';
+ legibleText(ctx,available?compactDistance(distance):'—',87,48,119,
+   '800 27px system-ui,Arial,sans-serif','#fffafa',4.5);
  const parts=String(text||'Calculando ruta').split(' · ');
- ctx.fillText(parts[0].slice(0,26),85,67,103);
+ legibleText(ctx,parts[0].slice(0,35),87,68,129,
+   '700 13.5px system-ui,Arial,sans-serif','#fff5f5',3.6);
  if(parts.length>1){
-   ctx.fillStyle='#c9aeb3';ctx.font='8.5px system-ui,Arial,sans-serif';
-   ctx.fillText(parts.slice(1).join(' · ').slice(0,30),85,78,103);
+   legibleText(ctx,parts.slice(1).join(' · ').slice(0,42),87,84,135,
+     '650 11.5px system-ui,Arial,sans-serif','#e9cdd0',3.3);
  }
  ctx.restore();
 }

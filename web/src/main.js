@@ -37,7 +37,11 @@ function tintStreetNetwork(){
  const layers=map.getStyle()?.layers||[];
  const roads=layers.find(l=>l.type==='line'&&l['source-layer']==='transportation'&&l.source);
  if(!roads){console.warn('Missing transportation layer');return;}
- const before=layers.find(l=>l.type==='symbol')?.id;
+ // The old 'first symbol' insertion was BEFORE the dark road layers, so
+ // the basemap repainted them black. Insert above all basemap roads, but
+ // below street labels, so branching streets stay visible.
+ const before=layers.find(l=>l.id==='highway_name_other')?.id
+   ||layers.find(l=>l.type==='symbol'&&l['source-layer']==='transportation_name')?.id;
  const filter=['match',['get','class'],['motorway','trunk','primary','secondary','tertiary','minor','residential','service','unclassified','living_street'],true,false];
  try{
    map.addLayer({id:'carlos-street-border',type:'line',source:roads.source,'source-layer':'transportation',filter,
@@ -45,13 +49,11 @@ function tintStreetNetwork(){
        'line-color':'#140a0d','line-width':['interpolate',['linear'],['zoom'],13,2,16,5.5,18,8,20,11],'line-opacity':1}},before);
    map.addLayer({id:'carlos-street-red',type:'line',source:roads.source,'source-layer':'transportation',filter,
      layout:{'line-join':'round','line-cap':'round'},paint:{
-       // Intentionally quantize to four distinct TFT palette tones:
-       // major -> #ff5c62 (9), secondary/residential -> #c12525 (7),
-       // service -> #911d22 (6), and active route -> #ff2028 (8).
-       'line-color':['match',['get','class'],['motorway','trunk','primary'],'#d56a73',
-         ['secondary','tertiary'],'#b44755',
-         ['minor','residential','living_street'],'#a13a47','#9c3842'],
-       'line-width':['interpolate',['linear'],['zoom'],13,1.1,16,3.4,17,4.7,19,7.1],'line-opacity':1}},before);
+       // Muted red variants stay distinct from route #ff2734 in the 4bpp palette.
+       'line-color':['match',['get','class'],['motorway','trunk','primary'],'#cf6873',
+         ['secondary','tertiary'],'#b8515c',
+         ['minor','residential','living_street'],'#ad4a54','#9a3743'],
+       'line-width':['interpolate',['linear'],['zoom'],13,1.1,16,3.6,17,4.8,19,7.3],'line-opacity':1}},before);
  }catch(e){console.warn('Street highlight unavailable',e);}
 }
 try{
