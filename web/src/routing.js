@@ -81,7 +81,7 @@ export function fromOSRM(data,start,end){
   if(!r.geometry||r.geometry.type!=='LineString')throw Error('El servicio no devolvió una ruta de calles');
   const track=verifyRoute(r.geometry.coordinates,r.distance,start,end);
   const steps=r.legs?.flatMap(leg=>leg.steps||[])||[];
-  return {track,meters:r.distance,seconds:r.duration,maneuvers:osrmInstructions(steps,r.distance),provider:'OSRM / OpenStreetMap'};
+  return {track,meters:r.distance,seconds:r.duration,maneuvers:osrmInstructions(steps,r.distance).map(m=>({...m,at:m.at*track.distance/r.distance})),provider:'OSRM / OpenStreetMap'};
 }
 // Valhalla encodes its route with polyline6 (latitude first, precision 1e6).
 export function decodePolyline6(encoded){
