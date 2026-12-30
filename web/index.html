@@ -39,9 +39,12 @@
     <label for="route-alternative">Recorrido por calles reales</label>
     <select id="route-alternative" disabled><option>Calculando alternativas...</option></select>
     <p id="alternatives-status" class="hint">Consultando alternativas...</p>
-    <p id="traffic-status" class="traffic-note">ETA calculada con OSRM, sin congestión en directo.</p>
+    <label class="check traffic-toggle"><input type="checkbox" id="traffic-enabled" checked/>
+      <span><strong>Tráfico oficial SCT</strong> · <span class="traffic-yellow">amarillo</span> = tramos afectados</span></label>
+    <p id="traffic-status" class="traffic-note" aria-live="polite">Solicitando retenciones reales al SCT…</p>
+    <p id="eta-status" class="hint">La ETA de OSRM aún no incorpora datos de tráfico en tiempo real.</p>
     <a class="traffic-link" href="https://cit.transit.gencat.cat/" target="_blank" rel="noopener noreferrer">Consulta las incidencias oficiales de Cataluña</a>
-    <small>Los servicios públicos sin clave no ofrecen tráfico de Google o TomTom. Durante una navegación con GPS, la llegada se reajusta a tu avance real; no afirmamos que haya tráfico en vivo.</small>
+    <small>Capa independiente del Servei Català de Trànsit (datos públicos, actualización cada ~8 min). Solo destaca las retenciones y congestiones comunicadas; no equivale al tráfico de Google ni altera automáticamente el cálculo OSRM. Si SCT falla, no se muestran incidencias inventadas. Puede no cubrir calles urbanas.</small>
   </div>
   <div class="group"><h3>Ajustes V9</h3>
     <div class="field"><label>Zoom <strong id="zoom-label">17.0</strong></label><input id="zoom" type="range" min="14" max="19" step="0.1" value="17"/></div>

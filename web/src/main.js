@@ -2,6 +2,7 @@ import {ESPLink} from './transport.js';
 import {rgbaTo4bpp,PALETTE} from './protocol.js';
 import {CameraFollower,routeLookaheadBearing,AdaptiveETA,shortestTurn} from './motion.js';
 import {drawNavigationHUD} from './hud.js';
+import {OfficialTraffic} from './traffic.js';
 import {ROUTE_PRESETS,fetchRoadRoute,coordsFromInput,atDistance,projectOntoTrack,nextManeuver,metersBetween,bearingBetween} from './routing.js';
 
 const $=id=>document.getElementById(id);
@@ -11,7 +12,7 @@ let route=null,routeOptions=[],selectedEndpoints={start:initial.start,end:initia
 let gps=[...initial.start],bearing=0,progress=0,running=false,source='SIM';
 let mapReady=false,webWatch=null,lastTick=performance.now(),lastDraw=0,lastCamera=0;
 let redraws=0,measureAt=performance.now(),lastReroute=0,offRouteCount=0;
-let routeRequest=0,remoteGPS=null;
+let routeRequest=0,remoteGPS=null,officialTraffic=null,lastTrafficCheck=0;
 const follower=new CameraFollower({position:gps,bearing});
 const adaptiveETA=new AdaptiveETA();
 const baseCanvas=document.createElement('canvas');baseCanvas.width=SIZE;baseCanvas.height=SIZE;
@@ -72,6 +73,11 @@ try{
    ])map.addLayer({id,type:'line',source:src,layout:{'line-join':'round','line-cap':'round'},
      paint:{'line-color':color,'line-width':width,'line-opacity':0.97}});
    mapReady=true;map.resize();camera(true);
+   officialTraffic=new OfficialTraffic(map,{status:text=>{
+     if($('traffic-status'))$('traffic-status').textContent=text;
+   }});
+   officialTraffic.enabled=$('traffic-enabled')?.checked??true;
+   officialTraffic.refresh(gps);
    title(route?'Mapa y ruta disponibles':'Mapa disponible · buscando ruta...');
    if(route)applyRouteToMap();
  });
@@ -128,7 +134,7 @@ function updateStats(){
    const arrival=new Date(Date.now()+(est?.seconds||0)*1000)
       .toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
    $('nav-summary').textContent=`${km(remaining)} · ${minutes} min · Llegada ${arrival} · ${est?.mode==='observed'?'ETA ajustada al ritmo':'ETA sin tráfico en directo'}`;
-   if($('traffic-status')) $('traffic-status').textContent=est?.mode==='observed'
+   if($('eta-status')) $('eta-status').textContent=est?.mode==='observed'
      ?'Estimación ajustada por el avance GPS, no por una API de congestión.'
      :'OSRM no incorpora tráfico en vivo. La estimación se ajustará a tu ritmo cuando estés circulando.';
  }
@@ -243,6 +249,11 @@ function tick(now){
    if(running)$('speed').textContent=$('sim-speed').value;
  }
  camera(); // Smoothly approach latest GPS even between GPS events.
+ if(now-lastTrafficCheck>15000){
+   lastTrafficCheck=now;
+   // Official WMS is cached and refreshed sparingly, never at the 5Hz frame rate.
+   officialTraffic?.refresh(gps);
+ }
  requestAnimationFrame(tick);
 }
 $('play').disabled=true;
@@ -264,6 +275,10 @@ $('zoom').oninput=e=>{$('zoom-label').textContent=Number(e.target.value).toFixed
 $('pitch').oninput=e=>{$('pitch-label').textContent=e.target.value+'°';camera(true);};
 $('sim-speed').oninput=e=>$('sim-speed-label').textContent=e.target.value+' km/h';
 $('send-fps').oninput=e=>$('send-fps-label').textContent=e.target.value+' Hz';
+$('traffic-enabled').onchange=e=>{
+  officialTraffic?.toggle(e.target.checked);
+  if(e.target.checked)officialTraffic?.refresh(gps,{force:true});
+};
 $('preview-paletted').onchange=e=>document.body.classList.toggle('preview-paletted',e.target.checked);
 $('connect').onclick=()=>{try{link.connect($('device-ip').value.trim(),$('device-token').value);}catch(e){$('wifi-status').textContent=e.message;}};
 $('disconnect').onclick=()=>link.disconnect();

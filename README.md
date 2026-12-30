@@ -1,3 +1,32 @@
+# car-los · 0.4 — Tráfico público de Cataluña
+
+**Tráfico oficial opcional, sin Google, sin claves y sin crear cuentas.**
+La web utiliza el WMS público del **Servei Català de Trànsit (SCT)**, capa `AFECTACIONS_DE_CIRCULACIO`.
+Los segmentos que el SCT clasifica como retenciones, congestión o corte de vía se dibujan en **amarillo**;
+se filtran el azul (circulación normal) y el verde (circulación intensa).
+No se inventan incidentes cuando el servidor responde con error o un mapa vacío.
+
+- SCT indica aproximadamente **8 minutos** entre actualizaciones de ese dato.
+- El WMS oficial usa **EPSG:4326** y no EPSG:3857; se solicita una imagen georreferenciada
+  pequeña centrada en el vehículo, para que encaje sobre las calles de OpenFreeMap.
+- `web/api/traffic.js` es un proxy de función Vercel restringido a Cataluña,
+  a la URL fija oficial y a imágenes PNG (sin URLs arbitrarias, ni API keys).
+- Actualización muy limitada, sin consultas continuas: la capa se renueva al recorrer
+  suficiente distancia o cuando envejece el dato; el navegador puede activarla u ocultarla.
+- Si SCT no está disponible, se informa en pantalla y se muestra el mapa normal.
+- **No** incorpora el tráfico de Google ni proporciona flujo de velocidad para cada calle;
+  los tiempos de OSRM/Valhalla no se recalculan con este WMS.
+- Para reproducir amarillo en el ESP32, la paleta 4bpp intercambia la antigua entrada gris
+  índice 10 por amarillo RGB (255,215,34). **El firmware debe actualizarse cuando haya placa**;
+  la web y el código firmware están sincronizados.
+- Limitación: es un servicio regional, no necesariamente todas las calles de Barcelona,
+  y no dispone de garantía de disponibilidad continua.
+
+Se conservan las compilaciones de GitHub Actions en **modo manual** y no se pide configurar
+ningún proveedor de pago.
+
+---
+
 # car-los · Web/Wi-Fi 0.3
 
 **2026-12-30 — Versión de preview:** ruta por calles OpenStreetMap con OSRM/Valhalla (sin cuentas ni claves). Se mantiene la misma web pública de Vercel.
