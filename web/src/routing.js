@@ -188,3 +188,51 @@ async function fetchWithTimeout(fetchImpl,url,signal){
   finally{clearTimeout(timeout);signal.removeEventListener('abort',onAbort);}
 }
 export const coordsFromInput=(text)=>{const a=text.split(',').map(s=>Number(s.trim()));if(a.length!==2||a.some(n=>!Number.isFinite(n))||Math.abs(a[0])>90||Math.abs(a[1])>180)throw Error('Introduce latitud,longitud válidas');return[a[1],a[0]];};
+
+export function fromTomTom(routes,start,end){
+  const options=[];
+  for(const r of routes.slice(0,3)){
+    try{
+      const {lengthInMeters:meters,travelTimeInSeconds:seconds,trafficDelayInSeconds:delay}=r.summary;
+      if(!(Number.isFinite(seconds)&&seconds>0)||r.legs.length!==1)continue;
+      const coords=r.legs[0].points.map(p=>[p.longitude,p.latitude]);
+      const track=verifyRoute(coords,meters,start,end);
+      const maneuvers=[];
+      for(const step of r.guidance.instructions){
+        const at=step.routeOffsetInMeters,code=step.maneuver||'';
+        if(!Number.isFinite(at)||at<1||at>=meters-1||step.instructionType==='LOCATION_ARRIVAL')continue;
+        const modifier=code.includes('LEFT')?'left':code.includes('RIGHT')?'right':'straight';
+        const type=code.includes('ROUNDABOUT')?'roundabout':modifier==='straight'?'continue':'turn';
+        const instruction=step.message?.replace(/^(.{1,26})\s(?=\S)/,'$1 · ');
+        maneuvers.push({at:at*track.distance/meters,modifier,type,name:step.street||'',instruction});
+      }
+      maneuvers.push({at:track.distance,type:'arrive',modifier:'straight'});
+      const jams=[];
+      for(const section of r.sections||[]){
+        const {startPointIndex:a,endPointIndex:b}=section;
+        if(section.sectionType==='TRAFFIC'&&(section.delayInSeconds>0||section.simpleCategory==='JAM')&&
+           Number.isInteger(a)&&Number.isInteger(b)&&a>=0&&a<b&&b<coords.length)jams.push(coords.slice(a,b+1));
+      }
+      options.push({track,meters,seconds,maneuvers,jams,delay:Number.isFinite(delay)?delay:null,provider:'TomTom',live:true});
+    }catch{ /* Ignore incomplete alternatives. */ }
+  }
+  if(!options.length)throw Error('Ruta de TomTom incompleta');
+  options.sort((a,b)=>a.seconds-b.seconds);
+  return {...options[0],alternatives:options.slice(1)};
+}
+export async function planRoute(start,end,live){
+  if(!live||metersBetween(start,end)<15)return fetchRoadRoute(start,end);
+  let reason='TomTom no disponible';
+  try{
+    const reply=await fetch('/api/route',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({start,end}),signal:AbortSignal.timeout(10000)});
+    const data=await reply.json().catch(()=>({}));
+    if(reply.ok)return fromTomTom(data.routes,start,end);
+    if(data.error==='missing_key')reason='Falta configurar la clave de TomTom';
+    if(data.error==='access')reason='TomTom rechazó la clave o el acceso a Routing';
+    if(reply.status===429)reason='Límite de consultas de TomTom';
+  }catch{}
+  const result=await fetchRoadRoute(start,end);
+  result.fallback=reason;
+  return result;
+}

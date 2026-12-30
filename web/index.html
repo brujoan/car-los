@@ -29,6 +29,7 @@
 <section class="panel">
   <div class="tabhead"><h2>Control de navegación</h2><span class="tag">SIMULADOR</span></div>
   <div class="group"><h3>Rutas de prueba reales</h3>
+    <label class="check traffic-toggle"><input type="checkbox" id="live-route"/> Usar tráfico de TomTom al calcular</label>
     <div class="inline"><select id="route-preset"><option value="cross">Sants → Sagrada Família</option><option value="barcelona">Poble-sec → Pl. Catalunya</option><option value="coast">Barceloneta → Port Olímpic</option><option value="sants">Plaça Espanya → Sants</option><option value="eixample">Sagrada Família → Arc de Triomf</option></select><button id="load-route">Calcular</button></div>
     <label for="start-place">Origen</label>
     <div class="place"><input type="search" autocomplete="off" id="start-place" placeholder="Dirección, ciudad o lugar" maxlength="160"/>
@@ -38,7 +39,7 @@
       <div id="end-results" aria-live="polite"></div></div>
     <button id="route-online" class="wide primary">Calcular ruta en coche</button>
     <small>Búsqueda con Photon · © OpenStreetMap</small>
-    <small>OSRM y Valhalla (servicios públicos de demostración). No necesitan registro ni tarjeta; las rutas dependen de Internet y de la disponibilidad de estos servidores. Nunca dibujamos líneas rectas como sustituto.</small>
+    <small>Con la opción activa, se envían origen y destino a TomTom. Si falla, se usa OSRM o Valhalla sin tráfico en directo.</small>
   </div>
   <div class="group"><h3>Rutas alternativas y tráfico</h3>
     <div id="comparison" hidden>
@@ -70,6 +71,6 @@
   </div>
 </section>
 </main>
-<footer><span>car-los · V9 0.5 · Seguimiento fluido · TFT 16 colores</span><span id="info" aria-live="polite">Preparando mapa…</span></footer>
+<footer><span>car-los · V9 0.6 · Seguimiento fluido · TFT 16 colores</span><span id="info" aria-live="polite">Preparando mapa…</span></footer>
 </body>
 </html>

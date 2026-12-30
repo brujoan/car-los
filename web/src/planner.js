@@ -111,6 +111,7 @@ export function initOverview(choose,km){
       line.onclick=()=>activate(i);
       return line;
     });
+    const delays=svg(root,'g',{'pointer-events':'none'});
     const pins=svg(root,'g',{'pointer-events':'none'});
     for(const [label,p] of [['A',tracks[0][0]],['B',tracks[0].at(-1)]]){
       const [x,y]=pixel(p);
@@ -128,7 +129,11 @@ export function initOverview(choose,km){
         cards.children[n].setAttribute('aria-pressed',String(i===n));
         cards.children[n].onclick=()=>activate(n);
       });
-      root.insertBefore(paths[i],pins);
+      root.insertBefore(paths[i],delays);
+      delays.replaceChildren();
+      for(const jam of routes[i].jams||[])svg(delays,'polyline',{
+        points:jam.map(p=>pixel(project(p))).join(' '),fill:'none',stroke:'#ffd722','stroke-width':5,'stroke-linecap':'round'
+      });
     }
     activate(active);
   }
@@ -143,6 +148,12 @@ export function initOverview(choose,km){
       const seconds=Math.round(r.seconds);
       time.textContent=seconds>0?Math.floor(seconds/60)+' min '+String(seconds%60).padStart(2,'0')+' s':'Sin tiempo';
       b.append(i?'Alternativa '+i:'Recomendada',time,km(r.meters));
+      if(r.live&&r.delay!=null){
+        const delay=document.createElement('span');
+        delay.style.color='#ffd722';
+        delay.textContent=r.delay>0?'Demora incluida · '+Math.ceil(r.delay/60)+' min':'Sin demora reportada';
+        b.append(delay);
+      }
       cards.append(b);
     });
     draw();

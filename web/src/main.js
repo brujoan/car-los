@@ -4,7 +4,7 @@ import {rgbaTo4bpp,PALETTE} from './protocol.js';
 import {CameraFollower,routeLookaheadBearing,AdaptiveETA,shortestTurn} from './motion.js';
 import {drawNavigationHUD} from './hud.js';
 import {OfficialTraffic} from './traffic.js';
-import {ROUTE_PRESETS,fetchRoadRoute,atDistance,projectOntoTrack,nextManeuver,metersBetween,bearingBetween} from './routing.js';
+import {ROUTE_PRESETS,planRoute,atDistance,projectOntoTrack,nextManeuver,metersBetween,bearingBetween} from './routing.js';
 
 const $=id=>document.getElementById(id);
 const SIZE=240;
@@ -67,9 +67,11 @@ try{
    tintStreetNetwork();
    map.addSource('carlos-route',{type:'geojson',data:routeGeoJson()});
    map.addSource('carlos-completed',{type:'geojson',data:emptyGeoJson()});
+   map.addSource('carlos-jams',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
    for(const [id,src,color,width] of [
      ['carlos-outline','carlos-route','#450408',12],
      ['carlos-line','carlos-route','#ff2734',6],
+     ['carlos-traffic-delay','carlos-jams','#ffd722',6],
      ['carlos-travelled','carlos-completed','#83242c',6]
    ])map.addLayer({id,type:'line',source:src,layout:{'line-join':'round','line-cap':'round'},
      paint:{'line-color':color,'line-width':width,'line-opacity':0.97}});
@@ -100,6 +102,9 @@ function progressGeoJson(){
 }
 function applyRouteToMap(){
  if(!mapReady)return;
+ map.getSource('carlos-jams')?.setData({type:'FeatureCollection',features:(route?.jams||[]).map(coordinates=>({
+   type:'Feature',properties:{},geometry:{type:'LineString',coordinates}
+ }))});
  map.getSource('carlos-route')?.setData(routeGeoJson());
  map.getSource('carlos-completed')?.setData(progressGeoJson());
 }
@@ -134,10 +139,12 @@ function updateStats(){
    const minutes=Math.max(0,Math.ceil((est?.seconds||0)/60));
    const arrival=new Date(Date.now()+(est?.seconds||0)*1000)
       .toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
-   $('nav-summary').textContent=`${km(remaining)} · ${minutes} min · Llegada ${arrival} · ${est?.mode==='observed'?'ETA ajustada al ritmo':'ETA sin tráfico en directo'}`;
-   if($('eta-status')) $('eta-status').textContent=est?.mode==='observed'
+   $('nav-summary').textContent=`${km(remaining)} · ${minutes} min · Llegada ${arrival} · ${est?.mode==='observed'?'ETA ajustada al ritmo':route.live?'Tráfico al calcular':'ETA sin tráfico en directo'}`;
+   if($('eta-status')) $('eta-status').textContent=route.live
+     ?'© TomTom · Tráfico al calcular la ruta. Los tramos afectados aparecen en amarillo. Vuelve a calcular para actualizar.'
+     :est?.mode==='observed'
      ?'Estimación ajustada por el avance GPS, no por una API de congestión.'
-     :'OSRM no incorpora tráfico en vivo. La estimación se ajustará a tu ritmo cuando estés circulando.';
+     :'Esta ruta no incluye tráfico en vivo. La estimación se ajustará a tu ritmo cuando estés circulando.';
  }
  renderHud(overlayCtx,true);
 }
@@ -155,14 +162,14 @@ async function calculate(start,end,{origin='manual'}={}){
  status('Consultando servicio de rutas...');
  applyRouteToMap();
  try{
-   const result=await fetchRoadRoute(start,end);
+   const result=await planRoute(start,end,$('live-route').checked);
    if(id!==routeRequest)return;
    route=result;
    routeOptions=[result,...(result.alternatives||[])];
    showOverview(routeOptions);
-   if($('alternatives-status'))$('alternatives-status').textContent=routeOptions.length>1
-     ?`${routeOptions.length} rutas por calles disponibles · sin congestión en directo`
-     :'Este servicio solo devuelve una ruta para el trayecto';
+   const count=routeOptions.length;
+   $('alternatives-status').textContent=[result.fallback,result.provider,count===1?'Una ruta':count+' rutas',
+     result.live?'Tráfico incluido · '+new Date().toLocaleTimeString('es-ES'):'Sin tráfico en directo'].filter(Boolean).join(' · ');
    adaptiveETA.reset();
    selectedEndpoints={start,end};
    progress=0;
