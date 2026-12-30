@@ -5,11 +5,11 @@ import {streetLines,encodeNavigation} from './navigation.js';
 import {CameraFollower,routeLookaheadBearing,AdaptiveETA,shortestTurn} from './motion.js';
 import {drawNavigationHUD} from './hud.js';
 import {OfficialTraffic} from './traffic.js';
-import {planRoute,atDistance,projectOntoTrack,nextManeuver,metersBetween,bearingBetween} from './routing.js';
+import {planRoute,atDistance,projectOntoTrack,nextManeuver,metersBetween} from './routing.js';
 
 const $=id=>document.getElementById(id);
 let route=null,routeOptions=[],selectedEndpoints=null,progress=0;
-let gps=[2.17,41.387],bearing=0,mapReady=false,watch=null,lastCamera=0,lastTick=0;
+let gps=[2.17,41.387],bearing=0,mapReady=false,watch=null,lastCamera=0;
 let navigating=false,busy=false,routeRequest=0,lastReroute=0,misses=0,lastTrafficCheck=0;
 let officialTraffic=null,fix=null,transfer=0,lastFixAt=0,usingBoard=false;
 const local=location.protocol==='http:';
@@ -166,7 +166,7 @@ function stop(){
  usingBoard=false;navigating=false;misses=0;
  if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null;}
  $('speed').textContent='—';$('gps-source').textContent='—';
- say('Navegación finalizada. Detén también el GPS en la app del iPhone.');
+ say(local?'Navegación finalizada. Detén también el GPS en la app del iPhone.':'Navegación finalizada.');
  controls();
 }
 function changed(){
@@ -225,7 +225,7 @@ function receive(point,course,speed,source,accuracy,time){
  if(!point.every(Number.isFinite)||!Number.isFinite(time)||Date.now()-time>8000||accuracy>65)return;
  fix={point,course,speed,source,accuracy,time};
  $('gps-source').textContent=source;$('speed').textContent=Math.round(Math.max(0,speed));
- if(source==='Web'&&lastFixAt&&time>lastFixAt)$('gps-rate').textContent=(1000/(time-lastFixAt)).toFixed(1);
+ if(navigating&&source==='Web'&&lastFixAt&&time>lastFixAt&&time-lastFixAt<5000)$('gps-rate').textContent=(1000/(time-lastFixAt)).toFixed(1);
  lastFixAt=time;
  if(!navigating){
    if(!route){gps=point;camera(true);}
@@ -240,7 +240,10 @@ function receive(point,course,speed,source,accuracy,time){
    adaptiveETA.add({at:time,speedKmh:speed,progressMeters:progress});
    if(mapReady)map.getSource('carlos-completed')?.setData(progressGeoJson());
    updateStats();camera();
-   if(route.track.distance-progress<=10){say('Has llegado al destino.');return;}
+   if(route.track.distance-progress<=10){
+     if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null;}
+     say('Has llegado al destino.');return;
+   }
    say(usingBoard?'Navegación activa · GPS del iPhone':'Navegación activa · Mantén esta página visible.');
  }else{
    gps=point;camera();say('Fuera de ruta. Comprobando tu posición…');
@@ -314,7 +317,7 @@ function tick(now){
 
  camera();
  if(now-lastTrafficCheck>15000){lastTrafficCheck=now;officialTraffic?.refresh(gps);}
- if(navigating&&!fresh()&&$('gps-source').textContent!=='—'){
+ if(navigating&&route&&route.track.distance-progress>10&&!fresh()&&$('gps-source').textContent!=='—'){
    $('gps-source').textContent='—';$('speed').textContent='—';say('Sin GPS reciente en la web. Comprueba la conexión.');
  }
  requestAnimationFrame(tick);

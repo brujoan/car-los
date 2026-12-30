@@ -111,6 +111,7 @@ static uint16_t rgbRow[W];
 static bool authorized[MAX_WS_CLIENTS]={};
 static uint8_t owner=255;
 static uint32_t expected=0,received=0,checksum=0,rxTime=0;
+static int currentSegment=1;
 static uint16_t vertices=0,turns=0,roads=0;
 static float east=0,north=0,px=0,py=0,dir=0,targetDir=0,travel=0,velocity=0;
 static float mapScale=1,tilt=0;
@@ -157,7 +158,7 @@ static void locate(){
     float diff=(x-tx)*(x-tx)+(y-ty)*(y-ty);
     if(matched&&fabsf(d-travel)>120)diff+=144;
     if(diff<best){
-      best=diff;at=d;bx=tx;by=ty;heading=atan2f(dx,dy);
+      best=diff;currentSegment=i;at=d;bx=tx;by=ty;heading=atan2f(dx,dy);
     }
   }
   off=best>35*35;
@@ -198,9 +199,21 @@ static void drawNavigation(){
   if(!loaded||now-lastDraw<40)return;
   bool valid=fresh();
   float angle=atan2f(sinf(targetDir-dir),cosf(targetDir-dir));
-  if(!dirty&&now-lastDraw<1000&&(!valid||(fabsf(angle)<.001f&&fabsf(east-px)+fabsf(north-py)<.05f)))return;
+  // Interpolate on the measured road segment only. Limit prediction at a turn
+  // or after a missed GPS update. Instructions always use measured travel.
+  float targetX=east,targetY=north;
+  if(valid && matched && !off && velocity>4){
+    float advance=fminf(12.f,velocity/3.6f*fminf(.9f,(now-fixTime)*.001f));
+    float remaining=distAt(currentSegment)-travel;
+    if(remaining>0){
+      int j=vAt(currentSegment);
+      float fraction=fminf(1,advance/remaining);
+      targetX+=fraction*(val(j)-east);targetY+=fraction*(val(j+4)-north);
+    }
+  }
+  if(!dirty&&now-lastDraw<1000&&(!valid||(fabsf(angle)<.001f&&fabsf(targetX-px)+fabsf(targetY-py)<.05f)))return;
   float alpha=1-expf(-fminf(100,now-lastDraw)/185.f);
-  if(valid){px+=(east-px)*alpha;py+=(north-py)*alpha;dir+=angle*alpha;}
+  if(valid){px+=(targetX-px)*alpha;py+=(targetY-py)*alpha;dir+=angle*alpha;}
   lastDraw=now;dirty=false;sn=sinf(dir);cs=cosf(dir);
   canvas.fillScreen(1);
   if(matched){
