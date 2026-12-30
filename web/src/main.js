@@ -23,22 +23,8 @@ const link=new ESPLink(status=>$('wifi-status').textContent=status,msg=>{
   $('speed').textContent=Math.round(msg.speedKmh??0);jumpToGPS();
 });
 
-function style(){return {
-  version:8, name:'car-los V9', glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
-  sources:{roads:{type:'vector',url:'https://tiles.openfreemap.org/planet'},route:{type:'geojson',data:routeGeoJson()}},
-  layers:[
-   {id:'night',type:'background',paint:{'background-color':'#030406'}},
-   {id:'land',type:'fill',source:'roads','source-layer':'landuse',paint:{'fill-color':'#060607','fill-opacity':0.82}},
-   {id:'water',type:'fill',source:'roads','source-layer':'water',paint:{'fill-color':'#000000'}},
-   {id:'roads-under',type:'line',source:'roads','source-layer':'transportation',paint:{'line-color':'#1a070a','line-width':['interpolate',['linear'],['zoom'],12,1,16,5,19,10]}},
-   {id:'roads-minor',type:'line',source:'roads','source-layer':'transportation',filter:['match',['get','class'],['minor','service','track','path'],true,false],paint:{'line-color':'#492024','line-width':['interpolate',['linear'],['zoom'],12,.5,16,1.8,19,3]}},
-   {id:'roads-street',type:'line',source:'roads','source-layer':'transportation',filter:['match',['get','class'],['residential','tertiary','secondary'],true,false],paint:{'line-color':'#87383d','line-width':['interpolate',['linear'],['zoom'],12,1.2,16,3,19,6]}},
-   {id:'roads-primary',type:'line',source:'roads','source-layer':'transportation',filter:['match',['get','class'],['primary','trunk','motorway'],true,false],paint:{'line-color':'#c2575c','line-width':['interpolate',['linear'],['zoom'],12,2,16,5,19,9]}},
-   {id:'route-case',type:'line',source:'route',paint:{'line-color':'#500508','line-width':12,'line-opacity':1},layout:{'line-join':'round','line-cap':'round'}},
-   {id:'route-red',type:'line',source:'route',paint:{'line-color':'#ff252e','line-width':5},layout:{'line-join':'round','line-cap':'round'}},
-   {id:'street-labels',type:'symbol',source:'roads','source-layer':'transportation_name',minzoom:15,layout:{'text-field':['coalesce',['get','name'],''],'text-font':['Noto Sans Regular'],'text-size':10,'text-allow-overlap':false},paint:{'text-color':'#9b7378','text-halo-color':'#090608','text-halo-width':1}}
-  ]
-};}
+// Use the officially maintained OpenFreeMap Dark style rather than a fragile custom TileJSON style.
+function style(){return 'https://tiles.openfreemap.org/styles/dark';}
 function routeGeoJson(){return {type:'Feature',properties:{},geometry:{type:'LineString',coordinates:route}};}
 let map;
 try{
@@ -46,7 +32,23 @@ try{
  map=new maplibregl.Map({container:'map',style:style(),center:gps,zoom:17,pitch:60,maxPitch:60,bearing:0,
   interactive:false,attributionControl:false,renderWorldCopies:false,fadeDuration:0,
   canvasContextAttributes:{antialias:false,preserveDrawingBuffer:true}});
- map.on('load',()=>{mapReady=true;$('map-status').textContent='Cartografía disponible';updateRoute();jumpToGPS();});
+ map.on('load',()=>{
+   // The official remote style does not know about our simulation route.
+   if(!map.getSource('route')){
+     map.addSource('route',{type:'geojson',data:routeGeoJson()});
+     map.addLayer({id:'carlos-route-outline',type:'line',source:'route',
+       layout:{'line-join':'round','line-cap':'round'},
+       paint:{'line-color':'#52090c','line-width':12}});
+     map.addLayer({id:'carlos-route',type:'line',source:'route',
+       layout:{'line-join':'round','line-cap':'round'},
+       paint:{'line-color':'#ff252e','line-width':5}});
+   }
+   mapReady=true;
+   $('map-status').textContent='Mapa disponible';
+   updateRoute();
+   map.resize();
+   jumpToGPS();
+ });
  map.on('error',e=>{$('map-status').textContent='Mapa: '+(e.error?.message??'revisar conexión');});
 }catch(e){$('map-status').textContent='Error: '+e.message;console.error(e);}
 
@@ -90,7 +92,7 @@ function renderHud(ctx){
 function capture(timestamp){
  if(mapReady && timestamp-lastDraw>=1000/Number($('send-fps').value)){
   lastDraw=timestamp;redraws++;
-  try{baseCtx.drawImage(map.getCanvas(),0,0,240,240);renderHud(baseCtx);
+  try{baseCtx.drawImage(map.getCanvas(),0,0,240,240);renderHud(baseCtx);renderHud(overlayCtx);
    const pixels=rgbaTo4bpp(baseCtx.getImageData(0,0,SIZE,SIZE).data);
    // Preview the exact 4-bit palette the ESP32 will draw, not full-color WebGL.
    for(let i=0;i<SIZE*SIZE;i++){
@@ -162,4 +164,5 @@ $('use-gps').onclick=()=>{
 $('use-simulator').onclick=()=>{if(webWatch!==null){navigator.geolocation.clearWatch(webWatch);webWatch=null;}setRoute(route);};
 $('device-ip').value=location.hostname.includes('localhost')?'192.168.1.50':
  location.protocol==='http:'?location.hostname:'';
+renderHud(overlayCtx);
 requestAnimationFrame(tick);requestAnimationFrame(capture);
