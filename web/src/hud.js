@@ -14,7 +14,7 @@ export function compactDistance(m){
  return Math.max(0,Math.round(m/5)*5)+' m';
 }
 function arrow(ctx,turn,arrived){
- ctx.save();ctx.translate(59,73);
+ ctx.save();ctx.translate(61,60);
  ctx.strokeStyle='#ff3039';ctx.lineWidth=5;ctx.lineCap='round';ctx.lineJoin='round';
  const mod=(turn?.modifier||'').toLowerCase();
  if(arrived){ctx.beginPath();ctx.arc(0,0,9,0,Math.PI*2);ctx.stroke();}
@@ -35,19 +35,20 @@ function arrow(ctx,turn,arrived){
 export function drawNavigationHUD(ctx,{distance,text,turn,arrived=false,available=true}={}){
  ctx.save();
  // Map occupies the full circle; floating panel does not overlap vehicle y=154.
- roundedBox(ctx,34,37,172,68,15);
- ctx.fillStyle='rgba(6,7,10,0.91)';ctx.fill();
- ctx.lineWidth=1;ctx.strokeStyle='#665457';ctx.stroke();
+ // Smaller, less opaque floating HUD: the street network remains visible behind it.
+ roundedBox(ctx,43,31,154,52,13);
+ ctx.fillStyle='rgba(5,6,9,0.78)';ctx.fill();
+ ctx.lineWidth=1;ctx.strokeStyle='rgba(146,105,109,0.38)';ctx.stroke();
  arrow(ctx,turn,arrived);
  ctx.fillStyle='#f6f2f2';ctx.textBaseline='alphabetic';
- ctx.font='bold 22px system-ui,Arial,sans-serif';
- ctx.fillText(available?compactDistance(distance):'—',87,70,111);
- ctx.fillStyle='#ffc2c6';ctx.font='bold 10px system-ui,Arial,sans-serif';
+ ctx.font='bold 20px system-ui,Arial,sans-serif';
+ ctx.fillText(available?compactDistance(distance):'—',85,54,104);
+ ctx.fillStyle='#ffc2c6';ctx.font='bold 9.5px system-ui,Arial,sans-serif';
  const parts=String(text||'Calculando ruta').split(' · ');
- ctx.fillText(parts[0].slice(0,24),87,86,111);
+ ctx.fillText(parts[0].slice(0,26),85,67,103);
  if(parts.length>1){
-   ctx.fillStyle='#c9aeb3';ctx.font='9px system-ui,Arial,sans-serif';
-   ctx.fillText(parts.slice(1).join(' · ').slice(0,28),87,99,111);
+   ctx.fillStyle='#c9aeb3';ctx.font='8.5px system-ui,Arial,sans-serif';
+   ctx.fillText(parts.slice(1).join(' · ').slice(0,30),85,78,103);
  }
  ctx.restore();
 }
