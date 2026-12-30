@@ -1,9 +1,7 @@
 name: Car-los live routing smoke tests (one-time)
+# The one-time live route test completed successfully on 2026-12-30.
+# Keep manual-only to avoid unsolicited workflow notifications.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'tests/live_route_check.mjs'
   workflow_dispatch:
 permissions:
   contents: read
