@@ -27,11 +27,13 @@ function placeField(key){
       const {features}=await res.json();
       if(signal.aborted)return;
       list.replaceChildren();
+      const seen=new Set();
       for(const {properties:p,geometry:g} of features){
         if(g?.type!=='Point')continue;
         const street=[p.street,p.housenumber].filter(Boolean).join(' ');
         const label=[...new Set([p.name,street,p.city,p.postcode,p.country].filter(Boolean))].join(', ');
-        if(!label)continue;
+        if(!label||seen.has(label))continue;
+        seen.add(label);
         const b=document.createElement('button');
         b.textContent=label;
         b.onclick=()=>select(label,g.coordinates);
@@ -95,7 +97,7 @@ export function initOverview(choose,km){
     }
     const scale=Math.min((w-54)/(right-left),(h-54)/(bottom-top),256*2**18);
     const ox=(w-scale*(right+left))/2,oy=(h-scale*(bottom+top))/2;
-    const z=Math.max(0,Math.floor(Math.log2(scale/256))),tile=scale/2**z;
+    const z=Math.max(0,Math.ceil(Math.log2(scale/256))),tile=scale/2**z;
     host.replaceChildren();
     const root=svg(host,'svg',{viewBox:'0 0 '+w+' '+h,role:'img','aria-label':'Rutas en coche de A a B'});
     for(let i=Math.floor(-ox/tile);i<(w-ox)/tile;i++)
@@ -138,7 +140,8 @@ export function initOverview(choose,km){
     routes.forEach((r,i)=>{
       const b=document.createElement('button'),time=document.createElement('strong');
       b.style.setProperty('--line',colors[i]);
-      time.textContent=r.seconds>0?Math.ceil(r.seconds/60)+' min':'Sin tiempo';
+      const seconds=Math.round(r.seconds);
+      time.textContent=seconds>0?Math.floor(seconds/60)+' min '+String(seconds%60).padStart(2,'0')+' s':'Sin tiempo';
       b.append(i?'Alternativa '+i:'Recomendada',time,km(r.meters));
       cards.append(b);
     });
