@@ -8,7 +8,7 @@ import {ROUTE_PRESETS,fetchRoadRoute,atDistance,projectOntoTrack,nextManeuver,me
 
 const $=id=>document.getElementById(id);
 const SIZE=240;
-const initial=ROUTE_PRESETS.barcelona;
+const initial=ROUTE_PRESETS.cross;
 let route=null,routeOptions=[],selectedEndpoints={start:initial.start,end:initial.end};
 let gps=[...initial.start],bearing=0,progress=0,running=false,source='SIM';
 let mapReady=false,webWatch=null,lastTick=performance.now(),lastDraw=0,lastCamera=0;

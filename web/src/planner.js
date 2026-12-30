@@ -21,8 +21,8 @@ function placeField(key){
     const {signal}=request, timeout=setTimeout(()=>request===current&&current.abort(),9000),current=request;
     list.textContent='Buscando…';
     try{
-      const params=new URLSearchParams({q,lat:41.38,lon:2.17,limit:5});
-      const res=await fetch('https://photon.komoot.io/api/?'+params,{signal});
+      const params=new URLSearchParams({q});
+      const res=await fetch('/api/places?'+params,{signal});
       if(!res.ok)throw Error();
       const {features}=await res.json();
       if(signal.aborted)return;
@@ -101,7 +101,7 @@ export function initOverview(choose,km){
     for(let i=Math.floor(-ox/tile);i<(w-ox)/tile;i++)
       for(let j=Math.floor(-oy/tile);j<(h-oy)/tile;j++)
         svg(root,'image',{x:ox+i*tile,y:oy+j*tile,width:tile+.5,height:tile+.5,
-          href:'https://a.basemaps.cartocdn.com/dark_all/'+z+'/'+i+'/'+j+'.png'});
+          href:'https://tile.openstreetmap.org/'+z+'/'+i+'/'+j+'.png'});
     const pixel=([x,y])=>[(x*scale+ox).toFixed(2),(y*scale+oy).toFixed(2)];
     const paths=tracks.map((track,i)=>{
       const line=svg(root,'polyline',{points:track.map(pixel).join(' '),fill:'none',stroke:colors[i],
@@ -116,8 +116,8 @@ export function initOverview(choose,km){
       svg(pins,'text',{x,y:+y+4,'text-anchor':'middle','font-size':11,'font-weight':800,fill:'#131418'}).textContent=label;
     }
     const credit=document.createElement('a');
-    credit.href='https://carto.com/attributions';credit.target='_blank';credit.rel='noopener';
-    credit.textContent='© OpenStreetMap · © CARTO';host.append(credit);
+    credit.href='https://www.openstreetmap.org/copyright';credit.target='_blank';credit.rel='noopener';
+    credit.textContent='© OpenStreetMap contributors';host.append(credit);
     function activate(i){
       if(active!==i){active=i;choose(i);}
       paths.forEach((line,n)=>{

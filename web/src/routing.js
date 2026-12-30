@@ -1,6 +1,7 @@
 // car-los routing core. Coordinate order for geometry is always [longitude, latitude].
 // Free public endpoints are community demo services, not production SLAs.
 export const ROUTE_PRESETS = Object.freeze({
+  cross: {name:"Sants → Sagrada Família", start:[2.1379,41.3781], end:[2.1744,41.4036]},
   barcelona: {name:'Poble-sec → Plaça Catalunya', start:[2.1568,41.3745], end:[2.1701,41.3870]},
   coast: {name:'Barceloneta → Port Olímpic', start:[2.1892,41.3763], end:[2.1995,41.3858]},
   sants: {name:'Plaça Espanya → Sants', start:[2.1491,41.3750], end:[2.1379,41.3781]},
@@ -163,7 +164,7 @@ export async function fetchRoadRoute(start,end,{signal,fetchImpl=fetch}={}){
     if(controller.signal.aborted)throw new DOMException('Cancelado','AbortError');
     lastRequestedAt=Date.now();
     const source=[start,end].map(p=>p.join(',')).join(';');
-    const url=`${OSRM}${source}?overview=full&geometries=geojson&steps=true&alternatives=true`;
+    const url=`${OSRM}${source}?overview=full&geometries=geojson&steps=true&alternatives=3`;
     try{
       const res=await fetchWithTimeout(fetchImpl,url,controller.signal);
       if(!res.ok)throw Error(`OSRM HTTP ${res.status}`);
