@@ -1,87 +1,59 @@
-# car-los · REINICIO 0.1 (web + Wi-Fi)
+# car-los · Web/Wi-Fi 0.2
 
-**Proyecto nuevo; no es una continuación de v1.0(9).**
+Proyecto limpio: navegador web + ESP32 WROOM + TFT GC9A01 240×240, con puente GPS nativo mínimo en el iPhone. Diseño de navegación V9 oscuro, ruta roja y flecha en (120,154).
 
-Objetivo final: recuperar la estética tipo Google V9 (mapa 3D oscuro, ruta roja, HUD y flecha fija en x120/y154), 240×240, 5 Hz de mapa y TFT fluida. Cambios del aspecto y de la lógica web **sin recompilar una IPA**. El ESP32 recibe imágenes por **Wi-Fi** en lugar de BLE.
+## Abrir el simulador
 
-## Qué contiene el primer commit
+**https://car-los.vercel.app** — publicado automáticamente desde `main` por Vercel, raíz `web/`.
 
-| Carpeta | Función |
-| --- | --- |
-| `web/` | Simulador MapLibre, rutas de prueba, GPS simulado, HUD, 240×240 exactos, cuantización de 16 colores, envío Wi-Fi y métricas. |
-| `web/src/protocol.js` | PackBits 4bpp, CRC32, tramas, secuencias y ACK; compartido por los tests. |
-| `firmware/` | Receptor ESP32 Wi-Fi por WebSocket, frame buffer, control de paquetes, dibujo en TFT GC9A01 y flecha local. |
-| `ios/` | **Única** app iPhone: puente Core Location → ESP32 con HTTP local durante navegación activa. No contiene mapas, Google Maps ni BLE. |
-| `.github/workflows/` | Tests web/firmware/iOS y compilación puntual de IPA GPS; Vercel publica la web directamente desde GitHub. |
+La web carga OpenFreeMap Dark y calcula una **ruta real por las calles** antes de dibujar la línea roja o activar «Reproducir trayecto». El motor primario es OSRM y el segundo intento usa Valhalla. Ninguno requiere cuenta ni clave API. Los dos son **servicios comunitarios de demostración**, sin garantía de disponibilidad ni soporte para usos intensivos/comerciales. La línea recta ficticia entre coordenadas fue eliminada.
 
-## Primera prueba web — sin Xcode
+Cuatro recorridos para probar:
+- Poble-sec → Plaça Catalunya;
+- Barceloneta → Port Olímpic;
+- Plaça Espanya → Sants;
+- Sagrada Família → Arc de Triomf.
 
-1. Abre Terminal en `web/` y ejecuta `python3 -m http.server 5173`.
-2. En un navegador visita `http://localhost:5173`.
-3. Aparece un mapa circular 240×240 con la paleta real de 4 bits que recibirá la pantalla (no una imagen a todo color).
-4. Pulsa **Reproducir trayecto**. Ajusta zoom/perspectiva/velocidad, recorre la línea de tiempo o calcula una ruta con coordenadas `latitud,longitud`.
-5. Ejecuta las pruebas con `cd web && npm test`. No requiere instalación de dependencias JS: MapLibre está fijado en CDN versión 5.14.0.
+También se pueden introducir origen y destino en formato `latitud,longitud`. El coche del simulador se desplaza sobre la polilínea del motor de rutas, no interpolando entre origen y destino. Hay indicaciones de giro, GPS ajustado a calles y recálculo ante desvíos persistentes. Se conserva la interfaz para ajustar zoom, perspectiva y velocidad.
 
-Los mapas usan OpenFreeMap/OpenStreetMap. Necesitan internet; la API de OSRM para rutas es una instancia **solo de demostración**, no una API comercial garantizada. Las líneas rojas, el HUD y las etiquetas buscan la estética V9, no son Google Maps ni su cartografía.
+El botón «Mostrar colores reales de la TFT» muestra la captura cuantizada a 16 colores. Normalmente se presenta el mapa MapLibre con su HUD sin taparlo con el fotograma comprimido.
 
-## Primera prueba de hardware (ESP32-WROOM + GC9A01)
+## Pruebas que se han realizado
 
-1. Instala PlatformIO en VS Code o deja que GitHub Actions compile `firmware/`.
-2. Copia `firmware/include/secrets.example.h` a `firmware/include/secrets.h`.
-3. Pon `CARLOS_WIFI_SSID`, `CARLOS_WIFI_PASSWORD` y un `CARLOS_DEVICE_PIN` **largo y aleatorio**, idéntico al de la web y de la app iOS.
-4. El parámetro `CARLOS_WEB_URL` es la URL pública donde publicas `web/`, **sin barra final**. La URL predeterminada ya es `https://car-los.vercel.app`, publicada desde `main` mediante Vercel.
-5. Sube el firmware al ESP32. Pines mantenidos: CS=5, DC=27, RST=4, SCK=18, MOSI=23. SPI=40 MHz.
-6. Comprueba en el monitor serie la IP local y abre **`http://IP-DEL-ESP32/app`** desde un PC conectado a la **misma red Wi-Fi**. Es una página local HTTP que carga el **código web actualizado** desde el servidor público, para que `ws://IP:81` no quede bloqueado por contenido mixto.
-7. Introduce la IP del ESP32 y el PIN, pulsa **Conectar** e inicia la simulación. La pantalla debería recibir paquetes y el navegador indicará ACK.
+- **24 tests automatizados**: compresión PackBits, CRC32, protocolo WebSocket (paquetes/ACK), parseo OSRM/Valhalla, trayectoria por geometría, GPS en ruta, maniobras, errores y fallback.
+- **Chromium, con cartografía y respuestas de rutas simuladas**: la página abre y calcula, reproduce un recorrido, avanza, cambia de ruta y cambia a la paleta TFT sin errores JavaScript.
+- **GitHub Actions, rutas reales, 2026-12-30:** [ejecución 52762174533](https://github.com/brujoan/car-los/actions/runs/52762174533) correcta. OSRM devolvió:
+  - Poble-sec → Plaça Catalunya: 132 vértices, 2652 m, 10 maniobras.
+  - Barceloneta → Port Olímpic: 131 vértices, 2782 m, 8 maniobras.
+  - Plaça Espanya → Sants: 164 vértices, 2467 m, 6 maniobras.
+  - Sagrada Família → Arc de Triomf: 112 vértices, 2270 m, 8 maniobras.
+  Cada ruta comprobó 60 posiciones simuladas sobre **la geometría devuelta por OSRM**, no una comparación independiente con la geometría de edificios.
+- Firmware ESP32: se había compilado correctamente en GitHub Actions tras reparar el exceso de DRAM; no se ha probado aún la pantalla física con la nueva web.
 
-> Si tu GitHub Pages no admite publicar repositorios privados, usa el deploy de Vercel con **directorio raíz `web`**, que incluye cabeceras CORS mediante `vercel.json`. El ESP32 requiere que la URL pública responda al menos a `index.html`, `style.css` y `src/main.js`.
+En local: `cd web && npm run check && npm test`. La prueba **con Internet real** es opcional: `cd web && npm run test:live`; respeta la cadencia del servicio OSRM. No es necesario ejecutar esta prueba en cada cambio.
 
-**El ESP32 necesita acceso a internet para cargar la web remota; si falla Wi-Fi STA, activa un AP de emergencia para diagnóstico que NO incluye los mapas remotos.** No es todavía un sistema de navegación offline/autónomo. No accedas al ESP32 mediante el modo local desde redes no confiables: el WS/HTTP local no usa TLS y el PIN viajaría dentro de tu LAN.
+**GitHub Actions sigue en modo manual**. No se han vuelto a activar builds automáticos de iOS ni ESP32; Vercel sí despliega la web en cada cambio de `main`.
 
-## Puente GPS iPhone (solo cuando el hardware funcione)
+## Enviar a la pantalla ESP32 por Wi-Fi
 
-- GitHub Actions → **Build minimal iPhone GPS bridge (unsigned IPA)**, o genera Xcode una sola vez con `cd ios && xcodegen generate`.
-- Instala la IPA unsigned con el mecanismo de firma de SideStore que ya utilizas.
-- Entra la IP del ESP32 + PIN; pulsa *Iniciar navegación y GPS* **antes de bloquear el iPhone**.
-- Requiere permiso de ubicación y actualización en segundo plano, además de permiso de red local. El puente envía solo latitud, longitud, rumbo y velocidad a la placa (no datos personales a un servidor externo).
-- iOS sigue decidiendo cuándo ejecutar la app. **No se garantizan 5 posiciones por segundo bloqueado**, ni el envío continuo tras un Force Quit, pérdida de Wi-Fi o suspensión.
-- El GPS del navegador sirve para pruebas con pantalla encendida, no para resolver segundo plano.
+1. Crear `firmware/include/secrets.h` a partir de `secrets.example.h`; poner SSID, clave Wi-Fi y un PIN largo aleatorio. **Nunca subir credenciales a GitHub.**
+2. Compilar y subir el firmware con PlatformIO. Modelo previsto: ESP32-WROOM-32 y GC9A01. Conexiones: CS=GPIO5, DC=27, RST=4, SCK=18, MOSI=23.
+3. En el monitor serie ver la IP local. Desde un equipo en el mismo Wi-Fi abrir **`http://IP-ESP32/app`**. La página local carga el código web actualizado desde Vercel, de forma que `ws://IP-ESP32:81` se permite como conexión del mismo contexto HTTP.
+4. Introducir IP del ESP32 y PIN, pulsar «Conectar» y después «Reproducir trayecto». El dispositivo recibe fotogramas 4bpp comprimidos/CRC/ACK y representa la flecha localmente.
+5. Confirmar físicamente tamaño del cuadro, fps de recepción, respuesta a los giros y reconexión al cambiar de red.
 
-## Limitación estructural importante — todavía pendiente
+**La URL pública HTTPS es para el simulador**: un navegador bloquea normalmente WebSockets `ws://` de la LAN desde una página HTTPS. Para probar hardware hay que entrar en la página HTTP alojada por el propio ESP32.
 
-**El prototipo 0.1 no resuelve el mapa en segundo plano si el único navegador que renderiza el mapa está en el propio iPhone bloqueado.**
+## Puente GPS iPhone
 
-El ESP32 recibe y muestra fotogramas, pero la web necesita un navegador **activo** para generar esos fotogramas. Si cierras el portátil y bloqueas Safari, el envío se detiene aunque el puente iOS siga aportando GPS.
+En `ios/` hay un pequeño puente Core Location → ESP32 (sin mapas ni BLE). La IPA se puede generar con el workflow **Build minimal iPhone GPS bridge (unsigned IPA)** ejecutado manualmente y firmar con SideStore.
 
-Para cumplir el objetivo final sin otro dispositivo encendido, la **siguiente fase imprescindible** es trasladar el renderizador web a un servicio **siempre activo** (por ejemplo, un navegador headless en un VPS con relay WSS al ESP32), o renderizar directamente en el ESP32 desde cartografía local/servidor. No sirve confiar en una página web del iPhone ejecutándose bloqueada. Esto se probará antes de llamar a car-los estable.
+**Limitación aún no resuelta:** si se bloquea el iPhone con el navegador como único renderizador, el envío de fotogramas puede detenerse. El GPS nativo puede continuar, pero la placa no puede reconstruir automáticamente nuevas imágenes del mapa a partir de ese GPS en esta versión. Esta versión **no está validada como navegador autónomo en segundo plano**, ni sustituye un navegador certificado para conducir.
 
-## Qué queda por probar
+Las posiciones y rutas dependen de la precisión del GPS y del grafo OpenStreetMap; no hay datos de tráfico en tiempo real. Un servicio comunitario gratuito tampoco puede garantizar siempre rutas ni disponibilidad.
 
-- Compilación real PlatformIO y funcionamiento físico de pantalla/Wi-Fi (no disponibles en el contenedor de esta sesión).
-- Sitio remoto servido con cabeceras CORS, URL local de ESP32, bloqueo del navegador y reconexión.
-- Precisión visual respecto a la antigua V9; mapas OpenStreetMap nunca serán idénticos píxel a píxel a Google Maps.
-- Rendimiento de 5 Hz con imágenes reales, consumo de RAM, rendimiento SPI, GPS de iOS en segundo plano.
-- Rutas de producción y tráfico: la API demo de OSRM no es solución final.
+## Seguridad y coste
 
-## Subir este código al repositorio GitHub nuevo
+No necesita registro nuevo ni claves de cartografía. La web y OSRM/Valhalla tienen condiciones de uso y límites de buena convivencia. Vercel Hobby tiene límites de consumo del plan gratis. El protocolo local no cifra el PIN ni los datos sobre Wi-Fi HTTP/WS: emplear solo en una red privada de confianza.
 
-Si tu repo está recién creado, usa un clon **nuevo** de `brujoan/car-los`. No hagas `git merge --allow-unrelated-histories` ni recuperes commits del repositorio borrado.
-
-```bash
-git clone https://github.com/brujoan/car-los.git
-cd car-los
-# Copiar aquí el CONTENIDO de este paquete (web/, firmware/, ios/, ...)
-git add .
-git commit -m "car-los: fresh web + ESP32 Wi-Fi foundation"
-git push origin main
-```
-
-**Publicación automática actual:** Vercel ya está conectado a `brujoan/car-los`, raíz `web`. Cada commit en `main` despliega la web en `https://car-los.vercel.app` sin Xcode. El workflow duplicado de GitHub Pages se ha eliminado.
-
-## Seguridad
-
-- Nunca versionar `firmware/include/secrets.h` ni claves privadas.
-- Usa un PIN largo y una Wi-Fi propia de confianza. El protocolo local es sin cifrar; para conectividad remota utiliza HTTPS/WSS con autenticación y validación de certificados.
-- El usuario es responsable de revisar el rendimiento y rutas; no usar como única navegación mientras se conduce.
-
-© OpenStreetMap contributors (ODbL 1.0). Map rendering by MapLibre/OpenFreeMap; verify provider usage conditions.
+© OpenStreetMap contributors; mapas OpenFreeMap/MapLibre; motores de rutas OSRM/Valhalla.
