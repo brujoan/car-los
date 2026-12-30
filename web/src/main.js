@@ -9,7 +9,7 @@ let route=null,selectedEndpoints={start:initial.start,end:initial.end};
 let gps=[...initial.start],bearing=0,progress=0,running=false,source='SIM';
 let mapReady=false,webWatch=null,lastTick=performance.now(),lastDraw=0,lastCamera=0;
 let redraws=0,measureAt=performance.now(),lastReroute=0,offRouteCount=0;
-let routeRequest=0,lastCameraGPS=null,remoteGPS=null;
+let routeRequest=0,remoteGPS=null;
 const baseCanvas=document.createElement('canvas');baseCanvas.width=SIZE;baseCanvas.height=SIZE;
 const baseCtx=baseCanvas.getContext('2d',{willReadFrequently:true});
 const overlayCtx=$('hud-overlay').getContext('2d');
@@ -27,12 +27,31 @@ const km=m=>m>=1000?`${(m/1000).toFixed(1)} km`:`${Math.max(0,Math.round(m/10)*1
 // This is the documented, public and keyless OpenFreeMap dark style.
 const styleUrl='https://tiles.openfreemap.org/styles/dark';
 let map=null;
+// One subtle layer of red-tinted road casing recreates the old V9 night look,
+// without replacing the real OSM street network or hiding its labels.
+function tintStreetNetwork(){
+  if(typeof map.getStyle!=='function')return;
+  try{
+    const layers=map.getStyle()?.layers||[];
+    const roads=layers.find(l=>l.type==='line'&&l['source-layer']==='transportation'&&l.source);
+    if(!roads)return;
+    const before=layers.find(l=>l.type==='symbol')?.id;
+    map.addLayer({id:'carlos-v9-streets',type:'line',source:roads.source,'source-layer':'transportation',
+      filter:['match',['get','class'],['motorway','trunk','primary','secondary','tertiary','minor','residential','service'],true,false],
+      layout:{'line-join':'round','line-cap':'round'},
+      paint:{'line-color':['match',['get','class'],['motorway','trunk','primary'],'#bc5962',
+        ['secondary','tertiary'],'#86363d','#51282e'],
+        'line-width':['interpolate',['linear'],['zoom'],13,0.5,16,2,18,3.3,20,5.3],
+        'line-opacity':0.80}},before);
+  }catch(e){console.warn('V9 tint fallback: original map style retained',e);}
+}
 try{
  if(!window.maplibregl)throw Error('MapLibre no cargó. Comprueba internet o el bloqueador de scripts.');
  map=new maplibregl.Map({container:'map',style:styleUrl,center:gps,zoom:17,pitch:60,maxPitch:60,
    bearing:0,interactive:false,attributionControl:false,renderWorldCopies:false,fadeDuration:0,
    canvasContextAttributes:{antialias:false,preserveDrawingBuffer:true}});
  map.on('load',()=>{
+   tintStreetNetwork();
    map.addSource('carlos-route',{type:'geojson',data:routeGeoJson()});
    map.addSource('carlos-completed',{type:'geojson',data:emptyGeoJson()});
    for(const [id,src,color,width] of [
@@ -189,7 +208,7 @@ function tick(now){
  const elapsed=Math.min(0.3,(now-lastTick)/1000);lastTick=now;
  if(running&&source==='SIM'&&route){
    setSimulationPosition(progress+elapsed*Number($('sim-speed').value)/3.6);
-   $('speed').textContent=$('sim-speed').value;
+   if(running)$('speed').textContent=$('sim-speed').value;
  }
  requestAnimationFrame(tick);
 }
